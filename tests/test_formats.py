@@ -1,0 +1,221 @@
+import json
+
+import pytest
+
+from recue.formats import FormatError, retime
+from recue.timemap import Span, TimeMap
+
+# 30 s added at 60, then 10 s cut at 100-110.
+TM = TimeMap(4000, 4020, [Span(0, 60, 0, 60), Span(60, 100, 90, 130), Span(110, 4000, 130, 4020)])
+
+
+def test_vtt_keeps_everything_but_the_times():
+    source = (
+        "WEBVTT - Title\r\n\r\nNOTE made 00:01:10.000 --> 00:01:12.000 by hand\r\n\r\n"
+        "intro\r\n00:00:01.000 --> 00:00:04.500 align:start\r\n<v Host>Hello at 1:10\r\n\r\n"
+        "01:10.000 --> 01:12.250\r\n<01:10.500>Second <c>line</c>\r\n"
+    )
+    result = retime("a.vtt", source, TM)
+    assert result.text == source.replace(
+        "01:10.000 --> 01:12.250", "01:40.000 --> 01:42.250"
+    ).replace("<01:10.500>", "<01:40.500>")
+    assert result.review == []
+
+
+def test_captions_at_an_insert_and_a_cut():
+    source = """1
+00:00:58,000 --> 00:01:00,000
+ends at the ad
+
+2
+00:01:00,000 --> 00:01:02,000
+starts after the ad
+
+3
+00:01:38,000 --> 00:01:42,000
+half cut
+
+4
+00:01:43,000 --> 00:01:47,000
+all cut
+
+5
+00:01:50,000 --> 00:01:52,000
+kept
+"""
+    result = retime("a.srt", source, TM)
+    assert (
+        result.text
+        == """1
+00:00:58,000 --> 00:01:00,000
+ends at the ad
+
+2
+00:01:30,000 --> 00:01:32,000
+starts after the ad
+
+3
+00:02:08,000 --> 00:02:10,000
+half cut
+
+4
+00:02:10,000 --> 00:02:12,000
+kept
+"""
+    )
+    assert [(c.old, c.new, c.note) for c in result.review] == [
+        ("00:01:38,000", "00:02:08,000", "part of this line was cut"),
+        ("00:01:43,000", "", "removed: its audio was cut"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("times", "expected"),
+    [
+        ("00:56.000 --> 01:01.000", "00:56.000 --> 01:00.000"),
+        ("00:59.000 --> 01:04.000", "01:30.000 --> 01:34.000"),
+    ],
+)
+def test_caption_across_an_insert_stays_on_its_larger_side(times, expected):
+    result = retime("a.vtt", f"WEBVTT\n\n{times}\nwords\n", TM)
+    assert expected in result.text
+    assert result.review[0].note == "new audio starts in the middle of this line"
+
+
+def test_vtt_grows_an_hour_field():
+    tm = TimeMap(3600, 3660, [Span(0, 3600, 60, 3660)])
+    result = retime("a.vtt", "WEBVTT\n\n59:30.000 --> 59:31.000\nx\n", tm)
+    assert "01:00:30.000 --> 01:00:31.000" in result.text
+
+
+def test_chapters_json():
+    source = {
+        "version": "1.2.0",
+        "chapters": [
+            {"startTime": 0, "title": "Intro", "img": "https://example.com/a.png"},
+            {"startTime": 59.4, "title": "At the ad"},
+            {"startTime": 101, "title": "Gone"},
+            {"startTime": 108.5, "title": "Half gone"},
+            {"startTime": 200.5, "endTime": 300, "title": "Later", "toc": False},
+        ],
+    }
+    result = retime("c.json", json.dumps(source, indent=1) + "\n", TM)
+    assert json.loads(result.text) == {
+        "version": "1.2.0",
+        "chapters": [
+            {"startTime": 0, "title": "Intro", "img": "https://example.com/a.png"},
+            {"startTime": 90, "title": "At the ad"},
+            {"startTime": 130, "title": "Half gone"},
+            {"startTime": 220.5, "endTime": 320, "title": "Later", "toc": False},
+        ],
+    }
+    assert [c.label for c in result.review] == ["Gone", "Half gone"]
+    assert result.text.startswith('{\n "version"') and result.text.endswith("}\n")
+
+
+def test_first_chapter_stays_at_zero_after_a_preroll():
+    tm = TimeMap(100, 130, [Span(0, 100, 30, 130)])
+    source = '{"chapters": [{"startTime": 0}, {"startTime": 5}]}'
+    assert json.loads(retime("c.json", source, tm).text)["chapters"] == [
+        {"startTime": 0},
+        {"startTime": 35},
+    ]
+    assert (
+        "00:30.000 --> 00:32.000"
+        in retime("a.vtt", "WEBVTT\n\n00:00.000 --> 00:02.000\nHi\n", tm).text
+    )
+
+
+def test_transcript_json():
+    source = {
+        "version": "1.0.0",
+        "segments": [
+            {"speaker": "A", "startTime": 70, "endTime": 71.5, "body": "One"},
+            {"speaker": "B", "startTime": 102, "endTime": 104, "body": "Two"},
+        ],
+    }
+    result = retime("t.json", json.dumps(source), TM)
+    assert json.loads(result.text)["segments"] == [
+        {"speaker": "A", "startTime": 100, "endTime": 101.5, "body": "One"}
+    ]
+
+
+def test_word_times_inside_a_segment_move_too():
+    words = '"words": [{"startTime": 70.5, "endTime": 71}]'
+    source = f'{{"segments": [{{"startTime": 70, "endTime": 72, {words}}}]}}'
+    assert json.loads(retime("t.json", source, TM).text)["segments"] == [
+        {"startTime": 100, "endTime": 102, "words": [{"startTime": 100.5, "endTime": 101}]}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("1:10 Topic", "1:40 Topic"),
+        ("(1:10) Topic", "(1:40) Topic"),
+        ("[01:10] Topic", "[01:40] Topic"),
+        ("- 0:01:10 - Topic", "- 0:01:40 - Topic"),
+        ("* **1:10** Topic", "* **1:40** Topic"),
+        ("2. 1:10 Topic", "2. 1:40 Topic"),
+        ("1:10 - 2:00 Topic", "1:40 - 2:20 Topic"),
+        ("<p>(1:10) Topic<br>(2:00) More</p>", "<p>(1:40) Topic<br>(2:20) More</p>"),
+        ('<li><a href="#">1:10</a> Topic</li>', '<li><a href="#">1:40</a> Topic</li>'),
+        ("\ufeff1:10 Topic", "\ufeff1:40 Topic"),
+        ("## 1:10: Topic", "## 1:40: Topic"),
+        ("| 1:10 | Topic |", "| 1:40 | Topic |"),
+        ("59:50 Late", "1:00:10 Late"),
+        ("1:00 At the ad", "1:30 At the ad"),
+        ("0:59 At the ad, rounded down", "1:30 At the ad, rounded down"),
+    ],
+)
+def test_note_markers(old, new):
+    result = retime("n.md", old, TM)
+    assert result.text == new
+    assert result.review == []
+
+
+def test_times_in_sentences_are_left_alone_unless_asked():
+    source = "1:10 Topic\nRecorded at 9:30 am in 16:9. The demo at 2:00 is great.\n"
+    plain = retime("n.txt", source, TM)
+    assert plain.text == source.replace("1:10", "1:40")
+    assert plain.notices == [
+        "left 1 timestamp(s) in running text alone; use --all-times to move them too"
+    ]
+    every = retime("n.txt", source, TM, every=True)
+    assert every.text == source.replace("1:10", "1:40").replace("2:00", "2:20")
+
+
+def test_cut_chapter_line_is_flagged_not_deleted():
+    result = retime("n.txt", "1:41 Gone\n1:48 Also gone\n1:50 Kept\n", TM)
+    assert result.text == "2:10 Gone\n2:10 Also gone\n2:10 Kept\n"
+    assert [c.label for c in result.review] == ["Gone", "Also gone"]
+
+
+def test_links_with_times_are_reported():
+    result = retime("n.md", "1:10 [Topic](https://youtu.be/x?t=70)", TM)
+    assert result.text == "1:40 [Topic](https://youtu.be/x?t=70)"
+    assert "left 1 link(s)" in result.notices[0]
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "message"),
+    [
+        ("a.vtt", "hello", "WEBVTT"),
+        ("a.srt", "hello", "no captions"),
+        (
+            "a.srt",
+            "1\n00:00:01,000 --> 00:00:02,000\nA\n2\n00:00:03,000 --> 00:00:04,000\nB",
+            "blank line before each caption.*00:00:03,000",
+        ),
+        ("a.vtt", "WEBVTT\n\n1.5 --> 2.5\nA", "valid times"),
+        ("a.json", "{", "not valid JSON"),
+        ("a.json", '{"x": 1}', "expected Podcasting 2.0"),
+        ("a.json", '{"chapters": [{"title": "x"}]}', "startTime"),
+        ("a.json", '{"chapters": [{"startTime": NaN}]}', "startTime"),
+        ("a.txt", "no times here", "no timestamps"),
+        ("a.docx", "", "unsupported"),
+    ],
+)
+def test_bad_files(name, text, message):
+    with pytest.raises(FormatError, match=message):
+        retime(name, text, TM)
