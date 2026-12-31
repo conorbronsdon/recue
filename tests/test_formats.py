@@ -237,6 +237,13 @@ def test_cues_that_barely_touch_a_longer_replacement_are_not_guessed():
     assert result.review == []
 
 
+def test_chapters_that_touch_a_replacement_are_flagged():
+    tm = TimeMap(20, 79, [Span(0, 5, 0, 5), Span(6, 20, 65, 79)])
+    chapters = [{"startTime": 0, "endTime": 5.05}, {"startTime": 5.95}]
+    result = retime("c.json", json.dumps({"version": "1.2.0", "chapters": chapters}), tm)
+    assert [c.note for c in result.review] == ["the audio here was replaced"] * 2
+
+
 def test_a_small_cut_does_not_hide_a_replacement():
     spans = [Span(0, 10, 0, 10), Span(10.3, 14, 10, 13.7), Span(15, 30, 73.7, 88.7)]
     source = "WEBVTT\n\n00:09.000 --> 00:14.200\nBoth\n"
