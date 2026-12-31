@@ -12,7 +12,7 @@ Python command-line tool that re-times chapters, transcripts and show notes from
 
 ## Rules
 
-- A wrong timestamp written without a flag is the worst failure. When a time has to be guessed, flag it. The one exception is a caption that loses less than half a second to a cut, as the README says. Checked by `tests/test_timemap.py` and `tests/test_formats.py`.
+- A wrong timestamp written without a flag is the worst failure. When a time has to be guessed, flag it. The only exceptions are the small caption overlaps listed in the README under "What happens at an edit". Checked by `tests/test_timemap.py` and `tests/test_formats.py`.
 - Never modify an input file. Checked by `tests/test_cli.py`.
 - Tests make their own audio. Never commit audio files; `.gitignore` blocks the common types.
 
