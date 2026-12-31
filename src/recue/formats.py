@@ -112,6 +112,22 @@ def _cue_times(tm: TimeMap, a: float, b: float) -> tuple[float, float, str] | No
     return start.time, end.time, note or past
 
 
+def _word_times(body: str, tm: TimeMap, start: float, end: float) -> str:
+    """Move the times inside a cue, dropping any that an edit left out of order."""
+    last_old, last_new = -1.0, start
+
+    def one(m: re.Match[str]) -> str:
+        nonlocal last_old, last_new
+        old = _read_stamp(m[1])
+        new = round(min(max(tm.start(old, CUE_SNAP).time, start), end), 3)
+        if last_old >= 0 and old > last_old and new <= last_new:
+            return ""
+        last_old, last_new = old, new
+        return f"<{_write_stamp(new, m[1])}>"
+
+    return _INNER.sub(one, body)
+
+
 def captions(text: str, tm: TimeMap, srt: bool) -> Result:
     """Re-time a WebVTT or SRT file."""
     if not srt and not text.lstrip("\ufeff").startswith("WEBVTT"):
@@ -145,11 +161,7 @@ def captions(text: str, tm: TimeMap, srt: bool) -> Result:
             number += 1
             head = re.sub(r"\d+(?=\s*\Z)", str(number), head)
 
-        def inner(m: re.Match[str], lo: float = start, hi: float = end) -> str:
-            moved = min(max(tm.start(_read_stamp(m[1]), CUE_SNAP).time, lo), hi)
-            return f"<{_write_stamp(moved, m[1])}>"
-
-        body = _INNER.sub(inner, block[cue.end() :])
+        body = _word_times(block[cue.end() :], tm, start, end)
         out += [f"{head}{cue[1]}{stamps[0]}{cue[3]}{stamps[1]}{body}", gap]
         result.changes.append(Change(old[0], stamps[0], words, note))
     if not seen:
@@ -221,11 +233,17 @@ def _nested(value: object, tm: TimeMap, lo: float, hi: float) -> None:
 
 def _segments_json(data: dict, tm: TimeMap, result: Result) -> None:
     kept = []
-    for item in data["segments"]:
-        a = _number(item, "startTime")
-        b = _number(item, "endTime") if "endTime" in item else a
+    starts = [_number(item, "startTime") for item in data["segments"]]
+    for item, a in zip(data["segments"], starts, strict=True):
         words = _label(str(item.get("body", "")))
-        times = _cue_times(tm, a, b)
+        times: tuple[float, float, str] | None
+        if "endTime" in item:
+            times = _cue_times(tm, a, _number(item, "endTime"))
+        elif tm.removed(a, min((s for s in starts if s > a), default=tm.old_duration)):
+            times = None  # without an end time, a segment runs until the next one
+        else:
+            point = tm.start(a, CUE_SNAP)
+            times = point.time, point.time, point.note
         if times is None:
             result.changes.append(Change(clock(a), "", words, "removed: its audio was cut"))
             continue

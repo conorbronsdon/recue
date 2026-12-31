@@ -173,6 +173,21 @@ def test_transcript_json():
     ]
 
 
+def test_segment_without_an_end_runs_until_the_next_one():
+    source = '{"segments": [{"startTime": 101}, {"startTime": 102}, {"startTime": 115}]}'
+    result = retime("t.json", source, TM)
+    assert json.loads(result.text)["segments"] == [{"startTime": 130}, {"startTime": 135}]
+    assert [(c.old, c.new) for c in result.review] == [("1:41", ""), ("1:42", "2:10")]
+
+
+def test_word_times_stay_in_order_across_a_cut():
+    source = (
+        "WEBVTT\n\n01:38.000 --> 01:52.000\na <01:39.000>b <01:41.000>c <01:45.000>d <01:51.000>e\n"
+    )
+    result = retime("a.vtt", source, TM)
+    assert "a <02:09.000>b <02:10.000>c d <02:11.000>e" in result.text
+
+
 def test_word_times_inside_a_segment_move_too():
     words = '"words": [{"startTime": 70.5, "endTime": 71}]'
     source = f'{{"segments": [{{"startTime": 70, "endTime": 72, {words}}}]}}'
