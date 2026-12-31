@@ -228,6 +228,46 @@ def test_note_markers(old, new):
     assert result.review == []
 
 
+def test_cues_that_barely_touch_a_longer_replacement_are_not_guessed():
+    tm = TimeMap(20, 79, [Span(0, 5, 0, 5), Span(6, 20, 65, 79)])
+    source = "WEBVTT\n\n00:03.000 --> 00:05.050\nBefore\n\n00:05.950 --> 00:08.000\nAfter\n"
+    result = retime("a.vtt", source, tm)
+    assert "00:03.000 --> 00:05.000\nBefore" in result.text
+    assert "01:05.000 --> 01:07.000\nAfter" in result.text
+    assert result.review == []
+
+
+@pytest.mark.parametrize("cue", ["00:05.010 --> 00:05.060", "00:05.910 --> 00:05.980"])
+def test_tiny_cues_inside_a_replacement_are_kept_and_flagged(cue):
+    tm = TimeMap(20, 79, [Span(0, 5, 0, 5), Span(6, 20, 65, 79)])
+    result = retime("a.vtt", f"WEBVTT\n\n{cue}\nWord\n", tm)
+    assert "Word" in result.text
+    assert [c.note for c in result.review] == ["the audio here was replaced"]
+
+
+def test_tiny_cue_across_an_insert_stays_with_most_of_its_audio():
+    tm = TimeMap(20, 50, [Span(0, 10, 0, 10), Span(10, 20, 40, 50)])
+    source = "WEBVTT\n\n00:09.920 --> 00:10.030\nWord\n"
+    assert "00:09.920 --> 00:10.000\nWord" in retime("a.vtt", source, tm).text
+
+
+def test_chapters_that_touch_a_replacement_are_flagged():
+    tm = TimeMap(20, 79, [Span(0, 5, 0, 5), Span(6, 20, 65, 79)])
+    chapters = [{"startTime": 0, "endTime": 5.05}, {"startTime": 5.95}]
+    result = retime("c.json", json.dumps({"version": "1.2.0", "chapters": chapters}), tm)
+    assert [c.note for c in result.review] == [
+        "end time: the audio here was replaced",
+        "the audio here was replaced",
+    ]
+
+
+def test_a_small_cut_does_not_hide_a_replacement():
+    spans = [Span(0, 10, 0, 10), Span(10.3, 14, 10, 13.7), Span(15, 30, 73.7, 88.7)]
+    source = "WEBVTT\n\n00:09.000 --> 00:14.200\nBoth\n"
+    result = retime("a.vtt", source, TimeMap(30, 88.7, spans))
+    assert [c.note for c in result.review] == ["the audio here was replaced"]
+
+
 def test_times_in_sentences_are_left_alone_unless_asked():
     source = "1:10 Topic\nRecorded at 9:30 am in 16:9. The demo at 2:00 is great.\n"
     plain = retime("n.txt", source, TM)

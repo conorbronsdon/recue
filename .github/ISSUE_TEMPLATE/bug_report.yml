@@ -1,0 +1,25 @@
+name: Bug report
+description: A wrong timestamp, a missed edit, or a crash
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include the command you ran and what recue printed. Remove anything private first.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: For a wrong timestamp, give the right time and what changed in the audio around it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Output of `recue --version`, `python --version` and the first line of `ffmpeg -version`
+    validations:
+      required: true

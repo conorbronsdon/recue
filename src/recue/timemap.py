@@ -8,6 +8,7 @@ from math import isfinite
 
 FORMAT = 1
 TINY = 0.1  # seconds; differences smaller than this are not reported as edits
+REPLACED = "the audio here was replaced"
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,8 @@ class TimeMap:
                 t = gap.old_start
             if t < gap.old_start:
                 break
+            if gap.kind == "replace" and 0 < gap.old_end - t < TINY:
+                return Point(gap.new_end, REPLACED)  # the edge is known, so do not guess
             if t < gap.old_end or (gap.removed < TINY and t <= gap.old_end):
                 return self._in_gap(t, gap)
         return Point(t + self._span_at(t).offset)
@@ -105,6 +108,8 @@ class TimeMap:
         if t > self.old_duration + 1:
             return Point(t + self.new_duration - self.old_duration, "past the end of the old audio")
         for gap in self.gaps:
+            if gap.kind == "replace" and 0 < t - gap.old_start < TINY:
+                return Point(gap.new_start, REPLACED)
             if gap.old_start < t < gap.old_end and gap.removed >= TINY:
                 return self._in_gap(t, gap)
             if gap.removed >= TINY and abs(t - gap.old_end) < 1e-6:
@@ -130,6 +135,9 @@ class TimeMap:
             for g in self.edits
             if g.old_start < b and a < g.old_end
         ]
+        # A replacement means a guessed time, so a larger cut nearby must not hide it.
+        if any(kind == "replace" and seconds >= TINY for seconds, kind in hits):
+            return sum(h[0] for h in hits), "replace"
         return sum(h[0] for h in hits), max(hits, default=(0, ""))[1]
 
     def insert_within(self, a: float, b: float, least: float) -> Gap | None:
@@ -144,7 +152,7 @@ class TimeMap:
             return Point(gap.new_start, "this moment was cut")
         # A guess that keeps things in order: as far through the new audio as the old.
         guess = gap.new_start + (t - gap.old_start) * gap.added / gap.removed
-        return Point(guess, "the audio here was replaced")
+        return Point(guess, REPLACED)
 
     def _span_at(self, t: float) -> Span:
         return next((s for s in self.spans if t <= s.old_end), self.spans[-1])

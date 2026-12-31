@@ -24,7 +24,7 @@ examples:
   recue apply episode.map.json chapters.json        reuse a saved map
 
 exit codes: 0 done, 1 error, 2 bad usage, 3 the audio does not match,
-4 --strict and something needs review
+4 --strict and something needs review or was left alone
 """
 
 
@@ -34,7 +34,9 @@ def _parsers() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
     shared.add_argument("-n", "--dry-run", action="store_true", help="show changes, write nothing")
     shared.add_argument("-f", "--force", action="store_true", help="replace earlier output files")
     shared.add_argument(
-        "--strict", action="store_true", help="write nothing if any timestamp needs review"
+        "--strict",
+        action="store_true",
+        help="write nothing if any time needs review or was left alone",
     )
     shared.add_argument(
         "--all-times", action="store_true", help="in notes, also move times inside sentences"
@@ -149,7 +151,7 @@ def _process(
         if target.exists() and any(target.samefile(p) for p in originals):
             print(f"recue: refusing to overwrite {target}, which is an input", file=sys.stderr)
             failed = True
-    held = args.strict and any(result.review for _, _, result in jobs)
+    held = args.strict and any(r.review or r.notices for _, _, r in jobs)
     if not args.dry_run and not args.force:
         for target, _ in writes:
             if target.exists():

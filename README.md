@@ -68,13 +68,13 @@ The old audio must be the version your timestamps were made for. Anything ffmpeg
 | `.vtt`, `.srt` | Cue times, plus word-level times inside WebVTT cues |
 | `.txt`, `.md`, `.html` | Times that open a line or list item, such as `(12:30) Topic`. Add `--all-times` to move times inside sentences too |
 
-Useful options: `-o DIR` writes to a folder, `--strict` writes nothing if any timestamp needs a human look, `--force` replaces earlier output. `recue --help` lists the rest.
+Useful options: `-o DIR` writes to a folder, `--strict` writes nothing if any timestamp needs a human look, including times it leaves alone inside links or sentences, `--force` replaces earlier output. `recue --help` lists the rest.
 
 ## What happens at an edit
 
 - **Something was added:** a chapter or caption that starts there moves to after the new audio. One that ends there stays before it.
-- **Something was cut:** captions and JSON chapters that were entirely inside the cut are dropped and listed. A chapter that began inside it moves to the cut point. In show notes the line is kept and flagged, so you decide. A caption that loses half a second or more is flagged; smaller trims are not.
-- **Something was replaced:** affected timestamps get a best guess and are flagged for review.
+- **Something was cut:** captions and JSON chapters that were entirely inside the cut are dropped and listed. A chapter that began inside it moves to the cut point. In show notes the line is kept and flagged, so you decide. A caption is flagged if it loses half a second or more, or at least half its length. Smaller trims are not.
+- **Something was replaced:** affected timestamps get a best guess and are flagged for review. A caption that overlaps the replaced part by less than 0.1 seconds is moved to its edge and not flagged.
 - **The first chapter stays at 0:00**, even if a pre-roll was added, because players expect it.
 - **The files don't match:** `recue` stops with exit code 3 and writes nothing. By default at least half of the shorter file has to match.
 
@@ -89,7 +89,7 @@ The idea of moving timestamps by comparing audio is not new. [Sushi](https://git
 - Speed changes don't work. If the new version was sped up, it won't match.
 - If a section moved to a different place in the episode, only one position is kept, and times in the other are flagged.
 - An edit made during silence can be placed anywhere in that silence. You won't hear the difference.
-- Dynamically inserted ads differ for each listener. `recue` can compare two downloads, but it can't fix timestamps for every listener at once.
+- Dynamically inserted ads differ for each listener, so `recue` can't fix timestamps for everyone at once.
 
 ## Development
 
@@ -101,6 +101,21 @@ uv run ruff check . && uv run ruff format --check .
 
 The tests generate their own audio.
 
-## Credits
+## About
 
-Built by [Conor Bronsdon](https://www.linkedin.com/in/conorbronsdon/), host of the [Chain of Thought](https://chainofthought.show/?utm_source=github&utm_medium=referral&utm_campaign=repo-readme&utm_content=recue) podcast. MIT licensed.
+Built by [Conor Bronsdon](https://conorbronsdon.com/?utm_source=github&utm_medium=referral&utm_campaign=repo-readme&utm_content=recue), host of the [Chain of Thought](https://chainofthought.show/?utm_source=github&utm_medium=referral&utm_campaign=repo-readme&utm_content=recue) podcast. Find me on [GitHub](https://github.com/conorbronsdon), [X](https://x.com/ConorBronsdon) and [LinkedIn](https://www.linkedin.com/in/conorbronsdon/).
+
+More tools for podcasters:
+
+- [podcast-benchmark](https://github.com/conorbronsdon/podcast-benchmark): compare a show with its peers using only public data
+- [ai-tools-for-creators](https://github.com/conorbronsdon/ai-tools-for-creators): a community list of tools for people who make things
+
+---
+
+## Disclaimer
+
+*This is an independent personal project, not affiliated with, sponsored by, or endorsed by any company. All views expressed are my own.*
+
+## License
+
+[MIT](LICENSE)

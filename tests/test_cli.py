@@ -98,6 +98,17 @@ def test_strict_holds_output_for_review(work):
     assert main(args) == 0
 
 
+@pytest.mark.parametrize(
+    "line", ["1:10 [Topic](https://youtu.be/x?t=70)", "1:10 Topic\nDemo at 2:00"]
+)
+def test_strict_holds_output_for_times_left_alone(work, line):
+    (work / "links.md").write_text(line)
+    args = ["apply", str(work / "m.json"), str(work / "links.md")]
+    assert main([*args, "--strict"]) == 4
+    assert not (work / "links.recued.md").exists()
+    assert main(args) == 0
+
+
 def _encode(samples, path):
     subprocess.run(
         ["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",

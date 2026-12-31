@@ -1,0 +1,14 @@
+name: Feature request
+description: A file format, option or edit type recue should handle
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example input and the output you want
