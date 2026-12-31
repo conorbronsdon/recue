@@ -85,16 +85,21 @@ def _write_stamp(seconds: float, like: str) -> str:
     return f"{hours:02}:{tail}" if hours else tail
 
 
+def _lost_note(tm: TimeMap, a: float, b: float) -> str:
+    """Why the words spoken from a to b may no longer match the audio, if so."""
+    lost, how = tm.lost(a, b)
+    if how == "replace" and lost >= CUE_SNAP:
+        return "the audio here was replaced"
+    if how and lost >= min(LOST, (b - a) / 2):
+        return "part of this line was cut"
+    return ""
+
+
 def _cue_times(tm: TimeMap, a: float, b: float) -> tuple[float, float, str] | None:
     """New start and end for a cue, or None if its audio is gone."""
     if tm.removed(a, b):
         return None
-    lost, how = tm.lost(a, b)
-    note = ""
-    if how == "replace" and lost >= CUE_SNAP:
-        note = "the audio here was replaced"
-    elif how and lost >= min(LOST, (b - a) / 2):
-        note = "part of this line was cut"
+    note = _lost_note(tm, a, b)
     gap = tm.insert_within(a + CUE_SNAP, b - CUE_SNAP, LONG_INSERT)
     if gap:
         # Do not leave a caption up for a whole ad: keep the larger side.
@@ -113,16 +118,15 @@ def _cue_times(tm: TimeMap, a: float, b: float) -> tuple[float, float, str] | No
 
 
 def _word_times(body: str, tm: TimeMap, start: float, end: float) -> str:
-    """Move the times inside a cue, dropping any that an edit left out of order."""
-    last_old, last_new = -1.0, start
+    """Move the times inside a cue. WebVTT needs them to rise strictly between its ends."""
+    last = round(start, 3)
 
     def one(m: re.Match[str]) -> str:
-        nonlocal last_old, last_new
-        old = _read_stamp(m[1])
-        new = round(min(max(tm.start(old, CUE_SNAP).time, start), end), 3)
-        if last_old >= 0 and old > last_old and new <= last_new:
+        nonlocal last
+        new = round(tm.start(_read_stamp(m[1]), CUE_SNAP).time, 3)
+        if not last < new < round(end, 3):
             return ""
-        last_old, last_new = old, new
+        last = new
         return f"<{_write_stamp(new, m[1])}>"
 
     return _INNER.sub(one, body)
@@ -239,11 +243,11 @@ def _segments_json(data: dict, tm: TimeMap, result: Result) -> None:
         times: tuple[float, float, str] | None
         if "endTime" in item:
             times = _cue_times(tm, a, _number(item, "endTime"))
-        elif tm.removed(a, min((s for s in starts if s > a), default=tm.old_duration)):
-            times = None  # without an end time, a segment runs until the next one
-        else:
+        else:  # it runs until the next one starts
+            until = min((s for s in starts if s > a), default=max(a, tm.old_duration))
             point = tm.start(a, CUE_SNAP)
-            times = point.time, point.time, point.note
+            note = _lost_note(tm, a, until) or point.note
+            times = None if tm.removed(a, until) else (point.time, point.time, note)
         if times is None:
             result.changes.append(Change(clock(a), "", words, "removed: its audio was cut"))
             continue

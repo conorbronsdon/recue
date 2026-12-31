@@ -178,6 +178,9 @@ def test_segment_without_an_end_runs_until_the_next_one():
     result = retime("t.json", source, TM)
     assert json.loads(result.text)["segments"] == [{"startTime": 130}, {"startTime": 135}]
     assert [(c.old, c.new) for c in result.review] == [("1:41", ""), ("1:42", "2:10")]
+    source = '{"segments": [{"startTime": 95}, {"startTime": 115}]}'
+    result = retime("t.json", source, TM)
+    assert [(c.new, c.note) for c in result.review] == [("2:05", "part of this line was cut")]
 
 
 def test_word_times_stay_in_order_across_a_cut():
@@ -186,6 +189,9 @@ def test_word_times_stay_in_order_across_a_cut():
     )
     result = retime("a.vtt", source, TM)
     assert "a <02:09.000>b <02:10.000>c d <02:11.000>e" in result.text
+    source = "WEBVTT\n\n01:41.000 --> 01:52.000\n<01:42.000>cut <01:51.000>kept <01:52.000>end\n"
+    result = retime("a.vtt", source, TM)
+    assert "02:10.000 --> 02:12.000\ncut <02:11.000>kept end\n" in result.text
 
 
 def test_word_times_inside_a_segment_move_too():
