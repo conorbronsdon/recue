@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -103,6 +105,26 @@ def _target(source: Path, out: Path | None) -> Path:
     return (out or source.parent) / name
 
 
+def _umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
+def _write(target: Path, text: str) -> None:
+    """Replace the target in one step, so a link there never leads to another file."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".recue-", delete=False) as file:
+        draft = Path(file.name)
+        file.write(text.encode("utf-8"))
+    try:
+        draft.chmod(0o666 & ~_umask())
+        draft.replace(target)
+    except OSError:
+        draft.unlink(missing_ok=True)
+        raise
+
+
 def _process(
     args: argparse.Namespace, tm: TimeMap, extra: list[tuple[Path, str]], audio: list[str]
 ) -> int:
@@ -138,8 +160,7 @@ def _process(
         _show(source, target if writing else None, result, args.quiet)
     if writing:
         for target, text in writes:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(text.encode("utf-8"))
+            _write(target, text)
     elif writes:
         print("\nnothing written" + (" (dry run)" if args.dry_run else ""))
     if failed:

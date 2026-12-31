@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 from pathlib import Path
 
-from .timemap import TimeMap
+from .timemap import Point, TimeMap
 
 CUE_SNAP = 0.1
 LONG_INSERT = 2.0  # seconds of new audio a caption should not stay on screen for
@@ -91,8 +91,10 @@ def _cue_times(tm: TimeMap, a: float, b: float) -> tuple[float, float, str] | No
         return None
     lost, how = tm.lost(a, b)
     note = ""
-    if lost >= min(LOST, (b - a) / 2) and how:
-        note = "part of this line was cut" if how == "cut" else "the audio here was replaced"
+    if how == "replace" and lost >= CUE_SNAP:
+        note = "the audio here was replaced"
+    elif how and lost >= min(LOST, (b - a) / 2):
+        note = "part of this line was cut"
     gap = tm.insert_within(a + CUE_SNAP, b - CUE_SNAP, LONG_INSERT)
     if gap:
         # Do not leave a caption up for a whole ad: keep the larger side.
@@ -179,6 +181,10 @@ def _chapter_start(tm: TimeMap, t: float) -> tuple[float, str]:
     return point.time, point.note
 
 
+def _end_note(end: Point) -> str:
+    return f"end time: {end.note}" if end.note else ""
+
+
 def _chapters_json(data: dict, tm: TimeMap, result: Result) -> None:
     items = data["chapters"]
     starts = [_number(c, "startTime") for c in items]
@@ -194,7 +200,9 @@ def _chapters_json(data: dict, tm: TimeMap, result: Result) -> None:
         new, note = _chapter_start(tm, t)
         item["startTime"] = _tidy(new)
         if "endTime" in item:
-            item["endTime"] = _tidy(max(tm.end(until, CHAPTER_SNAP).time, new))
+            end = tm.end(until, CHAPTER_SNAP)
+            item["endTime"] = _tidy(max(end.time, new))
+            note = note or _end_note(end)
         kept.append(item)
         result.changes.append(Change(clock(t), clock(new), title, note))
     data["chapters"] = kept
@@ -319,8 +327,9 @@ def notes(text: str, tm: TimeMap, every: bool = False) -> Result:
         # The end of a match is the start of the text up to the next marker.
         pieces += [loose(text[position : m.start()]), m[1], shown]
         if m[4]:
-            end = max(tm.end(until, CHAPTER_SNAP).time, new)
-            pieces += [m[3], _write_clock(end, m[4])]
+            end = tm.end(until, CHAPTER_SNAP)
+            pieces += [m[3], _write_clock(max(end.time, new), m[4])]
+            note = note or _end_note(end)
         position = m.end()
         line = re.split(r"\n|<br|</(?:p|div|li|td|h\d)>", text[position:], maxsplit=1)[0]
         result.changes.append(Change(m[2], shown, _label(line).lstrip(")]*_-\u2013\u2014 "), note))

@@ -103,6 +103,16 @@ def test_replaced_audio_keeps_its_captions_and_chapters_but_flags_them():
     assert json.loads(chapters.text)["chapters"] == [{"startTime": 205}, {"startTime": 215}]
     for result in (vtt, chapters):
         assert {c.note for c in result.review} == {"the audio here was replaced"}
+    ends = [
+        retime("c.json", '{"chapters": [{"startTime": 190, "endTime": 206}]}', tm),
+        retime("n.txt", "3:10 - 3:26 Topic", tm),
+    ]
+    assert json.loads(ends[0].text)["chapters"] == [{"startTime": 190, "endTime": 215}]
+    assert ends[1].text == "3:10 - 3:35 Topic"
+    for result in ends:
+        assert result.review[0].note == "end time: the audio here was replaced"
+    brief = retime("a.vtt", "WEBVTT\n\n03:18.000 --> 03:20.300\nwords\n", tm)
+    assert brief.review[0].note == "the audio here was replaced"
 
 
 def test_vtt_grows_an_hour_field():

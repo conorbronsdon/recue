@@ -63,6 +63,16 @@ def test_outputs_never_replace_any_input(work, capsys):
     assert "which is an input" in capsys.readouterr().err
 
 
+def test_force_replaces_a_link_and_not_what_it_points_to(work):
+    other = work / "unrelated.doc"
+    other.write_text("precious")
+    os.link(other, work / "notes.recued.txt")
+    assert main(["apply", str(work / "m.json"), str(work / "notes.txt"), "--force"]) == 0
+    assert other.read_text() == "precious"
+    assert (work / "notes.recued.txt").read_text(encoding="utf-8").startswith("0:00 Intro")
+    assert not list(work.glob(".recue-*"))
+
+
 @needs_ffmpeg
 def test_saved_map_never_replaces_the_audio(tmp_path, episode):
     old = tmp_path / "old.mp3"

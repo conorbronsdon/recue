@@ -74,6 +74,7 @@ def test_removed():
     assert TM.removed(101, 109)
     assert TM.removed(100, 110)
     assert not TM.removed(99, 105)
+    assert not TM.removed(99.96, 100)  # ends where the cut begins
     assert not TM.removed(201, 209)  # replaced: keep, but flag
 
 

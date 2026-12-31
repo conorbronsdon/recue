@@ -73,7 +73,7 @@ Useful options: `-o DIR` writes to a folder, `--strict` writes nothing if any ti
 ## What happens at an edit
 
 - **Something was added:** a chapter or caption that starts there moves to after the new audio. One that ends there stays before it.
-- **Something was cut:** captions and JSON chapters that were entirely inside the cut are dropped and listed. A chapter that began inside it moves to the cut point. In show notes the line is kept and flagged, so you decide.
+- **Something was cut:** captions and JSON chapters that were entirely inside the cut are dropped and listed. A chapter that began inside it moves to the cut point. In show notes the line is kept and flagged, so you decide. A caption that loses half a second or more is flagged; smaller trims are not.
 - **Something was replaced:** affected timestamps get a best guess and are flagged for review.
 - **The first chapter stays at 0:00**, even if a pre-roll was added, because players expect it.
 - **The files don't match:** `recue` stops with exit code 3 and writes nothing. By default at least half of the shorter file has to match.

@@ -116,7 +116,11 @@ class TimeMap:
     def removed(self, a: float, b: float) -> bool:
         """True when everything from a to b was cut and nothing took its place."""
         return any(
-            g.kind == "cut" and g.old_start - 0.05 <= a and b <= g.old_end + 0.05 for g in self.gaps
+            g.kind == "cut"
+            and g.old_start <= (a + b) / 2 <= g.old_end
+            and g.old_start - 0.05 <= a
+            and b <= g.old_end + 0.05
+            for g in self.gaps
         )
 
     def lost(self, a: float, b: float) -> tuple[float, str]:
