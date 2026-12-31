@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
+# Never commit audio
+*.mp3
+*.wav
+*.m4a
+*.mp4
