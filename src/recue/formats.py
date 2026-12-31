@@ -16,6 +16,8 @@ from .timemap import Point, TimeMap
 
 CUE_SNAP = 0.1
 LONG_INSERT = 2.0  # seconds of new audio a caption should not stay on screen for
+PAUSE = 1.0  # seconds of silence to expect before the next line
+MID_LINE = "new audio starts in the middle of this line"
 LOST = 0.5  # seconds of missing speech worth a look
 CHAPTER_SNAP = 1.0  # chapters are often written in whole seconds
 
@@ -103,7 +105,7 @@ def _cue_times(tm: TimeMap, a: float, b: float) -> tuple[float, float, str] | No
     gap = tm.insert_within(a + CUE_SNAP, b - CUE_SNAP, LONG_INSERT)
     if gap:
         # Do not leave a caption up for a whole ad: keep the larger side.
-        note = "new audio starts in the middle of this line"
+        note = note or MID_LINE
         if gap.old_start - a >= b - gap.old_end:
             b = gap.old_start
         else:
@@ -247,6 +249,9 @@ def _segments_json(data: dict, tm: TimeMap, result: Result) -> None:
             until = min((s for s in starts if s > a), default=max(a, tm.old_duration))
             point = tm.start(a, CUE_SNAP)
             note = _lost_note(tm, a, until) or point.note
+            # An ad in the pause before the next segment is normal; one well before it is not.
+            if not note and tm.insert_within(a + CUE_SNAP, until - PAUSE, LONG_INSERT):
+                note = MID_LINE
             times = None if tm.removed(a, until) else (point.time, point.time, note)
         if times is None:
             result.changes.append(Change(clock(a), "", words, "removed: its audio was cut"))

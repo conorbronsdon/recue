@@ -273,3 +273,50 @@ def test_links_with_times_are_reported():
 def test_bad_files(name, text, message):
     with pytest.raises(FormatError, match=message):
         retime(name, text, TM)
+
+
+EDITS = {
+    "insert": TimeMap(400, 430, [Span(0, 100, 0, 100), Span(100, 400, 130, 430)]),
+    "cut": TimeMap(400, 390, [Span(0, 100, 0, 100), Span(110, 400, 100, 390)]),
+    "replace": TimeMap(400, 420, [Span(0, 100, 0, 100), Span(110, 400, 130, 420)]),
+}
+SPANS = {"before": (90, 100), "after": (110, 120), "across": (95, 118), "inside": (102, 108)}
+CUT, SWAP, MID = "part of this line was cut", "the audio here was replaced", "new audio starts"
+GONE = "removed"
+
+
+def _entry(kind: str, a: int, b: int, tm: TimeMap):
+    def at(t: int) -> str:
+        return f"{t // 60}:{t % 60:02}"
+
+    if kind == "cue":
+        text = f"WEBVTT\n\n0{at(a)}.000 --> 0{at(b)}.000\nx\n"
+        return retime("a.vtt", text, tm)
+    if kind == "range":
+        return retime("a.txt", f"{at(a)} - {at(b)} x", tm)
+    key, end = ("segments", "") if kind == "open" else ("chapters", f', "endTime": {b}')
+    text = f'{{"{key}": [{{"startTime": {a}{end}}}, {{"startTime": {b}}}]}}'
+    return retime("a.json", text, tm)
+
+
+@pytest.mark.parametrize("kind", ["cue", "open", "chapter", "range"])
+@pytest.mark.parametrize(
+    ("edit", "where", "expected"),
+    [
+        ("insert", "before", {}),
+        ("insert", "after", {}),
+        ("insert", "across", {"cue": MID, "open": MID}),
+        ("cut", "before", {}),
+        ("cut", "after", {}),
+        ("cut", "across", {"cue": CUT, "open": CUT}),
+        ("cut", "inside", {"cue": GONE, "open": GONE, "chapter": GONE, "range": "all of its"}),
+        ("replace", "before", {}),
+        ("replace", "after", {}),
+        ("replace", "across", {"cue": SWAP, "open": SWAP}),
+        ("replace", "inside", {"cue": SWAP, "open": SWAP, "chapter": SWAP, "range": SWAP}),
+    ],
+)
+def test_what_gets_flagged(kind, edit, where, expected):
+    """A chapter may span an edit; a spoken line may not without a look."""
+    note = _entry(kind, *SPANS[where], EDITS[edit]).changes[0].note
+    assert note.startswith(expected[kind]) if kind in expected else note == ""

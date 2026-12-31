@@ -150,14 +150,14 @@ def test_missing_file_is_a_clean_error(tmp_path, capsys):
 def test_readme_example(tmp_path, capsys):
     """The sample output in the README is what the tool prints."""
     tm = TimeMap(
-        3120,
-        3190,
-        [Span(0, 49, 0, 49), Span(49, 1212, 68, 1231), Span(1212, 2004, 1298, 2090),
-         Span(2020, 3120, 2090, 3190)],
+        2700,
+        2750,
+        [Span(0, 90, 0, 90), Span(90, 900, 110, 920), Span(900, 1800, 965, 1865),
+         Span(1815, 2700, 1865, 2750)],
     )  # fmt: skip
     (tmp_path / "m.json").write_text(tm.to_json())
     (tmp_path / "chapters.txt").write_text(
-        "0:00 Intro\n0:49 How it started\n20:12 The rebuild\n40:00 What's next\n"
+        "0:00 Intro\n1:30 How it started\n15:00 The rebuild\n40:00 What's next\n"
     )
     assert main(["apply", str(tmp_path / "m.json"), str(tmp_path / "chapters.txt")]) == 0
     printed = "\n".join(describe(tm)) + "\n" + capsys.readouterr().out

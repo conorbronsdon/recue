@@ -19,16 +19,16 @@ You publish an episode, then add a sponsor read, trim a tangent, or cut a differ
 
 ```console
 $ recue episode-v1.mp3 episode-v2.mp3 chapters.txt
-old 52:00, new 53:10, 99% matched
-      0:49.0  19.0s added (new audio 0:49-1:08)
-     20:12.0  67.0s added (new audio 20:31-21:38)
-     33:24.0  16.0s cut
+old 45:00, new 45:50, 99% matched
+      1:30.0  20.0s added (new audio 1:30-1:50)
+     15:00.0  45.0s added (new audio 15:20-16:05)
+     30:00.0  15.0s cut
 
 chapters.txt -> chapters.recued.txt: 4 timestamps, 0 to review
           0:00 -> 0:00         Intro
-          0:49 -> 1:08         How it started
-         20:12 -> 21:38        The rebuild
-         40:00 -> 41:10        What's next
+          1:30 -> 1:50         How it started
+         15:00 -> 16:05        The rebuild
+         40:00 -> 40:50        What's next
 ```
 
 ## Install
