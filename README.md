@@ -68,7 +68,7 @@ The old audio must be the version your timestamps were made for. Anything ffmpeg
 | `.vtt`, `.srt` | Cue times, plus word-level times inside WebVTT cues |
 | `.txt`, `.md`, `.html` | Times that open a line or list item, such as `(12:30) Topic`. Add `--all-times` to move times inside sentences too |
 
-Useful options: `-o DIR` writes to a folder, `--strict` writes nothing if any timestamp needs a human look, `--force` replaces earlier output. `recue --help` lists the rest.
+Useful options: `-o DIR` writes to a folder, `--strict` writes nothing if any timestamp needs a human look, including times it leaves alone inside links or sentences, `--force` replaces earlier output. `recue --help` lists the rest.
 
 ## What happens at an edit
 
