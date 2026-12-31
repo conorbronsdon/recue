@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 from pathlib import Path
 
-from .timemap import Point, TimeMap
+from .timemap import REPLACED, Point, Span, TimeMap
 
 CUE_SNAP = 0.1
 LONG_INSERT = 2.0  # seconds of new audio a caption should not stay on screen for
@@ -91,7 +91,7 @@ def _lost_note(tm: TimeMap, a: float, b: float) -> str:
     """Why the words spoken from a to b may no longer match the audio, if so."""
     lost, how = tm.lost(a, b)
     if how == "replace" and lost >= CUE_SNAP:
-        return "the audio here was replaced"
+        return REPLACED
     if how and lost >= min(LOST, (b - a) / 2):
         return "part of this line was cut"
     return ""
@@ -113,10 +113,25 @@ def _cue_times(tm: TimeMap, a: float, b: float) -> tuple[float, float, str] | No
     start, end = tm.start(a, CUE_SNAP), tm.end(b, CUE_SNAP)
     if end.time <= start.time:
         if b > a:
-            return None
+            return _tiny_cue(tm, a, b, note)
         return start.time, start.time, note or start.note
     past = next((p.note for p in (start, end) if "past the end" in p.note), "")
     return start.time, end.time, note or past
+
+
+def _tiny_cue(tm: TimeMap, a: float, b: float, note: str) -> tuple[float, float, str]:
+    """Place a cue so short that both its ends snapped to an edit, past each other."""
+
+    def shared(s: Span) -> float:
+        return min(b, s.old_end) - max(a, s.old_start)
+
+    span = max(tm.spans, key=shared)
+    if shared(span) > 0:
+        first, last = max(a, span.old_start), min(b, span.old_end)
+        return first + span.offset, last + span.offset, note
+    # None of it was kept, but something took its place.
+    guess = tm.start(a, 0).time
+    return guess, guess + b - a, REPLACED
 
 
 def _word_times(body: str, tm: TimeMap, start: float, end: float) -> str:

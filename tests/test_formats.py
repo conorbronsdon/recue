@@ -237,6 +237,20 @@ def test_cues_that_barely_touch_a_longer_replacement_are_not_guessed():
     assert result.review == []
 
 
+@pytest.mark.parametrize("cue", ["00:05.010 --> 00:05.060", "00:05.910 --> 00:05.980"])
+def test_tiny_cues_inside_a_replacement_are_kept_and_flagged(cue):
+    tm = TimeMap(20, 79, [Span(0, 5, 0, 5), Span(6, 20, 65, 79)])
+    result = retime("a.vtt", f"WEBVTT\n\n{cue}\nWord\n", tm)
+    assert "Word" in result.text
+    assert [c.note for c in result.review] == ["the audio here was replaced"]
+
+
+def test_tiny_cue_across_an_insert_stays_with_most_of_its_audio():
+    tm = TimeMap(20, 50, [Span(0, 10, 0, 10), Span(10, 20, 40, 50)])
+    source = "WEBVTT\n\n00:09.920 --> 00:10.030\nWord\n"
+    assert "00:09.920 --> 00:10.000\nWord" in retime("a.vtt", source, tm).text
+
+
 def test_chapters_that_touch_a_replacement_are_flagged():
     tm = TimeMap(20, 79, [Span(0, 5, 0, 5), Span(6, 20, 65, 79)])
     chapters = [{"startTime": 0, "endTime": 5.05}, {"startTime": 5.95}]
