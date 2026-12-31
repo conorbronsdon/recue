@@ -123,6 +123,15 @@ def test_unrelated_audio_exits_3_and_writes_nothing(tmp_path, episode):
     assert not (tmp_path / "notes.recued.txt").exists()
 
 
+@needs_ffmpeg
+def test_video_without_sound_is_a_clean_error(tmp_path, capsys):
+    silent = tmp_path / "silent.mp4"
+    command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:d=1", str(silent)]
+    subprocess.run(command, check=True)
+    assert main([str(silent), str(silent)]) == 1
+    assert "has no audio track" in capsys.readouterr().err
+
+
 def test_missing_file_is_a_clean_error(tmp_path, capsys):
     assert main([str(tmp_path / "x.mp3"), str(tmp_path / "y.mp3")]) == 1
     assert "no such file" in capsys.readouterr().err

@@ -32,6 +32,8 @@ def decode(path: str | Path) -> np.ndarray:
         raise AudioError("ffmpeg was not found; install it and make sure it is on PATH") from None
     if done.returncode or not done.stdout:
         detail = done.stderr.decode("utf-8", "replace").strip().splitlines()
+        if any("matches no streams" in line for line in detail):
+            raise AudioError(f"{path} has no audio track")
         raise AudioError(f"ffmpeg could not read {path}: {detail[-1] if detail else 'no audio'}")
     return np.frombuffer(done.stdout, np.int16).astype(np.float32) / 32768
 
