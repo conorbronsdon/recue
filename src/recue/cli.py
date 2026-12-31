@@ -103,14 +103,14 @@ def _target(source: Path, out: Path | None) -> Path:
     return (out or source.parent) / name
 
 
-def _process(args: argparse.Namespace, tm: TimeMap, extra: list[tuple[Path, str]]) -> int:
+def _process(
+    args: argparse.Namespace, tm: TimeMap, extra: list[tuple[Path, str]], audio: list[str]
+) -> int:
     jobs: list[tuple[Path, Path, Result]] = []
     failed = False
     for source in args.files:
         target = _target(source, args.out)
         try:
-            if target.resolve() == source.resolve():
-                raise FormatError("--out would overwrite the original; choose another folder")
             text = source.read_bytes().decode("utf-8")
             jobs.append((source, target, retime(source.name, text, tm, args.all_times)))
         except (OSError, UnicodeDecodeError, FormatError) as error:
@@ -121,6 +121,12 @@ def _process(args: argparse.Namespace, tm: TimeMap, extra: list[tuple[Path, str]
     if len(set(targets)) < len(targets):
         print("recue: two outputs would have the same name; run them separately", file=sys.stderr)
         failed = True
+    # Compare with every input, not just each file's own: --force must never eat one.
+    originals = [Path(p) for p in [*args.files, *audio] if Path(p).exists()]
+    for target, _ in writes:
+        if target.exists() and any(target.samefile(p) for p in originals):
+            print(f"recue: refusing to overwrite {target}, which is an input", file=sys.stderr)
+            failed = True
     held = args.strict and any(result.review for _, _, result in jobs)
     if not args.dry_run and not args.force:
         for target, _ in writes:
@@ -161,12 +167,12 @@ def main(argv: list[str] | None = None) -> int:
         if argv[:1] == ["apply"]:
             args = apply_parser.parse_args(argv[1:])
             tm = TimeMap.from_json(args.map.read_bytes().decode("utf-8"))
-            return _process(args, tm, [])
+            return _process(args, tm, [], [str(args.map)])
         args = main_parser.parse_args(argv)
         tm = _build(args)
         print("\n".join(describe(tm)))
         extra = [(args.save_map, tm.to_json())] if args.save_map else []
-        return _process(args, tm, extra)
+        return _process(args, tm, extra, [args.old, args.new])
     except NoMatch as error:
         print(f"recue: {error}", file=sys.stderr)
         return 3

@@ -82,6 +82,29 @@ def test_caption_across_an_insert_stays_on_its_larger_side(times, expected):
     assert result.review[0].note == "new audio starts in the middle of this line"
 
 
+def test_caption_with_a_cut_inside_it_is_flagged():
+    result = retime("a.vtt", "WEBVTT\n\n01:35.000 --> 01:55.000\nwords\n", TM)
+    assert "02:05.000 --> 02:15.000" in result.text
+    assert result.review[0].note == "part of this line was cut"
+
+
+def test_tiny_trims_inside_a_caption_are_not_worth_a_look():
+    tm = TimeMap(100, 99.7, [Span(0, 50, 0, 50), Span(50.3, 100, 50, 99.7)])
+    result = retime("a.vtt", "WEBVTT\n\n00:48.000 --> 00:52.000\nwords\n", tm)
+    assert "00:48.000 --> 00:51.700" in result.text
+    assert result.review == []
+
+
+def test_replaced_audio_keeps_its_captions_and_chapters_but_flags_them():
+    tm = TimeMap(400, 415, [Span(0, 200, 0, 200), Span(210, 400, 225, 415)])
+    vtt = retime("a.vtt", "WEBVTT\n\n03:22.000 --> 03:24.000\nwords\n", tm)
+    assert "03:25.000 --> 03:30.000" in vtt.text
+    chapters = retime("c.json", '{"chapters": [{"startTime": 202}, {"startTime": 206}]}', tm)
+    assert json.loads(chapters.text)["chapters"] == [{"startTime": 205}, {"startTime": 215}]
+    for result in (vtt, chapters):
+        assert {c.note for c in result.review} == {"the audio here was replaced"}
+
+
 def test_vtt_grows_an_hour_field():
     tm = TimeMap(3600, 3660, [Span(0, 3600, 60, 3660)])
     result = retime("a.vtt", "WEBVTT\n\n59:30.000 --> 59:31.000\nx\n", tm)

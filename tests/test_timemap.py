@@ -27,9 +27,9 @@ TM = TimeMap(
         (100, Point(130, "this moment was cut")),
         (105, Point(130, "this moment was cut")),
         (110, Point(130)),
-        (205, Point(220, "the audio here was replaced")),
+        (205, Point(232.5, "the audio here was replaced")),
         (210, Point(245)),
-        (302, Point(337, "the audio here was changed")),
+        (302, Point(337, "the audio here was replaced")),
         (400, Point(435)),
         (500, Point(535, "past the end of the old audio")),
     ],
@@ -47,6 +47,7 @@ def test_start(t, expected):
         (100, Point(130)),
         (105, Point(130, "this moment was cut")),
         (200, Point(220)),
+        (210, Point(245)),
         (400, Point(435)),
     ],
 )
@@ -73,7 +74,7 @@ def test_removed():
     assert TM.removed(101, 109)
     assert TM.removed(100, 110)
     assert not TM.removed(99, 105)
-    assert not TM.removed(301, 304)  # same length: keep, but flag
+    assert not TM.removed(201, 209)  # replaced: keep, but flag
 
 
 def test_json_round_trip():
@@ -90,6 +91,10 @@ def test_json_round_trip():
         '{"recue_map": 2}',
         '{"recue_map": 1, "old_duration": 9, "new_duration": 9, "spans": []}',
         '{"recue_map": 1, "old_duration": 9, "new_duration": 9, "spans": [[5,9,5,9],[0,4,0,4]]}',
+        '{"recue_map": 1, "old_duration": 100, "new_duration": 110, "spans": [[0,100,10,50]]}',
+        '{"recue_map": 1, "old_duration": 100, "new_duration": 90, "spans": [[0,100,0,100]]}',
+        '{"recue_map": 1, "old_duration": 9, "new_duration": 9, "spans": [[0,NaN,0,NaN]]}',
+        '{"recue_map": 1, "old_duration": NaN, "new_duration": 9, "spans": [[0,9,0,9]]}',
     ],
 )
 def test_bad_maps_are_rejected(text):

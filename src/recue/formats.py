@@ -15,6 +15,8 @@ from pathlib import Path
 from .timemap import TimeMap
 
 CUE_SNAP = 0.1
+LONG_INSERT = 2.0  # seconds of new audio a caption should not stay on screen for
+LOST = 0.5  # seconds of missing speech worth a look
 CHAPTER_SNAP = 1.0  # chapters are often written in whole seconds
 
 
@@ -87,10 +89,13 @@ def _cue_times(tm: TimeMap, a: float, b: float) -> tuple[float, float, str] | No
     """New start and end for a cue, or None if its audio is gone."""
     if tm.removed(a, b):
         return None
+    lost, how = tm.lost(a, b)
     note = ""
-    gap = tm.insert_within(a + CUE_SNAP, b - CUE_SNAP)
+    if lost >= min(LOST, (b - a) / 2) and how:
+        note = "part of this line was cut" if how == "cut" else "the audio here was replaced"
+    gap = tm.insert_within(a + CUE_SNAP, b - CUE_SNAP, LONG_INSERT)
     if gap:
-        # Do not leave a caption on screen for a whole ad: keep the larger side.
+        # Do not leave a caption up for a whole ad: keep the larger side.
         note = "new audio starts in the middle of this line"
         if gap.old_start - a >= b - gap.old_end:
             b = gap.old_start
@@ -101,10 +106,8 @@ def _cue_times(tm: TimeMap, a: float, b: float) -> tuple[float, float, str] | No
         if b > a:
             return None
         return start.time, start.time, note or start.note
-    clipped = start.note or end.note
-    if clipped == "this moment was cut":
-        clipped = "part of this line was cut"
-    return start.time, end.time, note or clipped
+    past = next((p.note for p in (start, end) if "past the end" in p.note), "")
+    return start.time, end.time, note or past
 
 
 def captions(text: str, tm: TimeMap, srt: bool) -> Result:

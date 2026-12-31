@@ -53,6 +53,25 @@ def test_originals_are_never_overwritten(work):
     assert source.read_bytes() == before
 
 
+def test_outputs_never_replace_any_input(work, capsys):
+    other = work / "notes.recued.txt"
+    other.write_text("1:10 Mine")
+    args = ["apply", str(work / "m.json"), str(work / "notes.txt"), str(other), "--force"]
+    assert main(args) == 1
+    assert other.read_text() == "1:10 Mine"
+    assert not (work / "notes.recued.recued.txt").exists()
+    assert "which is an input" in capsys.readouterr().err
+
+
+@needs_ffmpeg
+def test_saved_map_never_replaces_the_audio(tmp_path, episode):
+    old = tmp_path / "old.mp3"
+    _encode(episode, old)
+    before = old.read_bytes()
+    assert main([str(old), str(old), "--save-map", str(old), "--force"]) == 1
+    assert old.read_bytes() == before
+
+
 def test_one_bad_file_stops_every_write(work):
     (work / "bad.vtt").write_text("nope")
     assert (
