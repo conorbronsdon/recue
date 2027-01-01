@@ -70,6 +70,41 @@ The old audio must be the version your timestamps were made for. Anything ffmpeg
 
 Useful options: `-o DIR` writes to a folder, `--strict` writes nothing if any timestamp needs a human look, including times it leaves alone inside links or sentences, `--force` replaces earlier output. `recue --help` lists the rest.
 
+## Check what you already published
+
+`recue check` reads your podcast feed and looks for episodes whose chapter times no longer fit. It only reports. It never changes an episode.
+
+```bash
+# Impossible times, and chapters files that disagree with the show notes
+recue check https://example.com/feed.xml
+
+# Compare with the chapters on YouTube (needs yt-dlp)
+recue check https://example.com/feed.xml --youtube https://www.youtube.com/@yourshow
+
+# Download the episodes that differ, compare the audio, and save maps to fix them
+recue check https://example.com/feed.xml --youtube https://www.youtube.com/@yourshow --listen --maps maps
+
+# Remember each episode, to notice when its audio is replaced later
+recue check https://example.com/feed.xml --state episodes.json
+```
+
+```console
+An episode with a late sponsor read
+  ! same length on both, but 2 of 2 chapter times differ
+      podcast 1:30, YouTube 1:50  How it started
+      podcast 15:00, YouTube 16:05  The rebuild
+
+1 episodes, 1 with chapters
+1 compared with YouTube, 0 had no matching video
+1 with problems, 0 worth a look
+```
+
+- **Without `--listen`** it only compares published text. It can tell you that two lists disagree, but not which one is wrong. Both can be right: an ad that plays at a different point in each version moves the chapters near it. If the differences between them add up to the difference in length, it assumes the video was edited and says nothing. A line marked `-` is a doubt, not a problem: a video with an end screen is longer than the podcast, and its chapters can still be right.
+- **With `--listen`** it says where each podcast chapter is in the video's audio. Every matched episode whose versions differ in length or chapter times is downloaded to a temporary folder and deleted afterwards. If the podcast list is right, run `recue apply` with the `podcast-to-youtube` map on a copy of the podcast's chapters to get the YouTube times. If the YouTube list is right, use `youtube-to-podcast` on that one.
+- **With `--state`** an episode is flagged when its length changes and its chapter times don't. The warning stays until the times change, or until you run it with `--accept`. Nothing is flagged on the first run.
+- Videos are matched by chapter titles, so an episode with different titles on YouTube is counted as having no matching video. So is one that only shares titles with other episodes, such as "Intro", unless the video has the same name.
+- It exits with 4 if it found a problem, so a scheduled job can alert you.
+
 ## What happens at an edit
 
 - **Something was added:** a chapter or caption that starts there moves to after the new audio. One that ends there stays before it.
@@ -88,6 +123,7 @@ The idea of moving timestamps by comparing audio is not new. [Sushi](https://git
 
 - Speed changes don't work. If the new version was sped up, it won't match.
 - If a section moved to a different place in the episode, only one position is kept, and times in the other are flagged.
+- `recue check` covers chapters, not transcripts.
 - An edit made during silence can be placed anywhere in that silence. You won't hear the difference.
 - Dynamically inserted ads differ for each listener, so `recue` can't fix timestamps for everyone at once.
 

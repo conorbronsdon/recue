@@ -22,9 +22,10 @@ examples:
   recue old.mp3 video.mp4 notes.txt --dry-run       preview only
   recue old.mp3 new.mp3 --save-map episode.map.json
   recue apply episode.map.json chapters.json        reuse a saved map
+  recue check FEED --youtube CHANNEL                find published times that disagree
 
 exit codes: 0 done, 1 error, 2 bad usage, 3 the audio does not match,
-4 --strict and something needs review or was left alone
+4 --strict and something needs review or was left alone, or check found a problem
 """
 
 
@@ -191,6 +192,10 @@ def main(argv: list[str] | None = None) -> int:
             args = apply_parser.parse_args(argv[1:])
             tm = TimeMap.from_json(args.map.read_bytes().decode("utf-8"))
             return _process(args, tm, [], [str(args.map)])
+        if argv[:1] == ["check"]:
+            from .check import run
+
+            return run(argv[1:])
         args = main_parser.parse_args(argv)
         tm = _build(args)
         print("\n".join(describe(tm)))
