@@ -269,6 +269,14 @@ def test_replaced_audio_is_flagged_until_the_times_change(feed, tmp_path, capsys
     assert main(["check", feed(item(chapters=fixed, **new)), "--state", state]) == 0
 
 
+def test_an_added_chapter_does_not_clear_the_warning(feed, tmp_path):
+    state = str(tmp_path / "state.json")
+    main(["check", feed(item()), "--state", state])
+    more = sorted([*LIST, (120, "Sponsor")])
+    for _ in range(2):
+        assert main(["check", feed(item(chapters=more, duration="1045")), "--state", state]) == 4
+
+
 def test_accept_clears_the_warning(feed, tmp_path):
     state = str(tmp_path / "state.json")
     main(["check", feed(item()), "--state", state])
@@ -385,6 +393,11 @@ def test_listen_failure_keeps_the_doubt(feed, youtube, monkeypatch, capsys):
     youtube(Video("v", "", 1000, shifted([0, 0, 19, 19, 19])))
     assert main(["check", feed(item()), "--youtube", "x", "--listen"]) == 4
     assert "could not compare the audio: video unavailable" in capsys.readouterr().out
+    youtube(Video("v", "", 1020, shifted([0, 20, 20, 20, 20])))
+    assert main(["check", feed(item()), "--youtube", "x", "--listen"]) == 0
+    out = capsys.readouterr().out
+    assert "could not compare the audio: video unavailable" in out
+    assert "1 worth a look" in out
 
 
 @pytest.mark.parametrize("gap", [{"duration": ""}, {"chapters": []}, {"chapters": LIST[:-1]}])

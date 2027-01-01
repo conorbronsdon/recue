@@ -229,9 +229,9 @@ def load_state(path: Path) -> dict[str, dict]:
 
 
 def _unmoved(old: dict, episode: Episode) -> bool:
-    """True if every chapter time was there before. Dropping one fixes nothing."""
-    times = {t for t, _ in episode.chapters}
-    return bool(times) and times <= {t for t, _ in old["chapters"]}
+    """True if no chapter time moved. Adding or dropping chapters fixes nothing."""
+    before, now = {t for t, _ in old["chapters"]}, {t for t, _ in episode.chapters}
+    return bool(before and now) and (now <= before or before <= now)
 
 
 def _forgetful(old: dict, episode: Episode) -> bool:
@@ -317,7 +317,10 @@ def _check_video(args: argparse.Namespace, episode: Episode, video: Video) -> Fi
     try:
         tm = listen(episode, video)
     except (NoMatch, AudioError, PublishedError, OSError) as error:
-        finding.rows.append(f"could not compare the audio: {error}")
+        failure = f"could not compare the audio: {error}"
+        if finding.level == FINE:
+            return Finding(NOTE, failure, [])
+        finding.rows.append(failure)
         return finding
     finding = judge(pairs, tm, args.tolerance)
     if args.maps and finding.level == PROBLEM:
