@@ -139,6 +139,16 @@ def test_recurring_segment_names_do_not_identify_an_episode(feed, youtube, capsy
     assert "1 compared with YouTube" in capsys.readouterr().out
 
 
+def test_recurring_names_in_chapters_files_count_with_last(feed, youtube, monkeypatch, capsys):
+    segments = [(0, "Intro"), (100, "Sponsor"), (900, "Outro")]
+    monkeypatch.setattr(published, "_chapters_file", lambda url: segments)
+    extra = '<podcast:chapters url="https://example.com/c.json"/>'
+    path = feed(*(item(guid, guid, notes="", extra=extra) for guid in "ab"))
+    youtube(Video("v", "Some other episode", 1000, shifted([0, 50, 20], segments)))
+    assert main(["check", path, "--youtube", "x", "--last", "1"]) == 0
+    assert "1 had no matching video" in capsys.readouterr().out
+
+
 def test_listening_names_the_chapters_that_disagree():
     tm = TimeMap(1000, 1020, [Span(0, 250, 0, 250), Span(250, 1000, 270, 1020)])
     right = check.judge(check.pair_up(LIST, shifted([0, 0, 20, 20, 20])), tm, 2)

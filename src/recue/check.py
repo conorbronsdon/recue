@@ -371,7 +371,9 @@ def _run(args: argparse.Namespace) -> int:
     episodes = read_feed(args.feed)
     guids = Counter(e.guid for e in episodes)
     feed, episodes = episodes, episodes[: args.last]
-    unread = {id(e): reason for e, reason in read_chapter_files(episodes)}
+    # Telling recurring chapter titles from an episode's own takes the whole feed.
+    failures = read_chapter_files(feed if args.youtube else episodes)
+    unread = {id(e): reason for e, reason in failures}
     common = common_titles(feed)
     with_chapters = [e for e in episodes if e.chapters]
     videos: list[Video] = []
