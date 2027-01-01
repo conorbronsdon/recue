@@ -334,7 +334,7 @@ def _write_clock(seconds: float, like: str) -> str:
 
 def _title_at(text: str, position: int) -> str:
     """The rest of the line or list item after a timestamp."""
-    line = re.split(r"\n|<br|</(?:p|div|li|td|h\d)>", text[position:], maxsplit=1)[0]
+    line = re.split(r"\n|<br|</(?:p|div|li|td|h\d)>", text[position:], maxsplit=1, flags=re.I)[0]
     return _label(line).lstrip(")]*_-\u2013\u2014 ")
 
 

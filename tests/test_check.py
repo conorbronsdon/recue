@@ -172,6 +172,11 @@ def test_chapters_after_a_hard_space(feed, space):
     assert episode.notes == [(0, "One"), (60, "Two"), (120, "Three")]
 
 
+def test_uppercase_tags(feed):
+    (episode,) = read_feed(feed(item(notes="<P>0:00 One<BR>1:00 Two<BR>2:00 Three</P>")))
+    assert episode.notes == [(0, "One"), (60, "Two"), (120, "Three")]
+
+
 def test_two_timestamps_are_not_a_chapter_list(feed):
     assert read_feed(feed(item(chapters=LIST[:2])))[0].notes == []
 
