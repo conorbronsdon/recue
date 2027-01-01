@@ -362,6 +362,12 @@ def test_listen_end_to_end(feed, youtube, monkeypatch, tmp_path, capsys):
     assert "listened: 2 of 4 chapters point at different audio" in out
     assert "podcast 1:40 is at 2:00 on YouTube, which lists 1:40  Second" in out
 
+    # Shifts that add up to the extra length are plausible, but wrong here.
+    youtube(Video("v", "", 220, shifted([0, 20, 20, 20], chapters)))
+    assert main(args[:4]) == 0
+    assert main(args) == 4
+    assert "podcast 0:30 is at 0:30 on YouTube, which lists 0:50" in capsys.readouterr().out
+
     # The saved map fixes the YouTube list.
     (tmp_path / "yt.txt").write_text("0:00 Intro\n0:30 First\n1:40 Second\n2:30 Last\n")
     (saved,) = (tmp_path / "maps").glob("*podcast-to-youtube.map.json")
@@ -381,7 +387,7 @@ def test_listen_failure_keeps_the_doubt(feed, youtube, monkeypatch, capsys):
     assert "could not compare the audio: video unavailable" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("gap", [{"duration": ""}, {"chapters": []}])
+@pytest.mark.parametrize("gap", [{"duration": ""}, {"chapters": []}, {"chapters": LIST[:-1]}])
 def test_a_gap_in_the_feed_does_not_lose_the_warning(feed, tmp_path, gap):
     state = str(tmp_path / "state.json")
     longer = {"duration": "1045"}
@@ -397,6 +403,8 @@ def test_shared_guids_are_not_mixed_up(feed, tmp_path, capsys):
     assert main(["check", path, "--state", state]) == 0
     assert main(["check", path, "--state", state]) == 0
     assert "2 share a guid" in capsys.readouterr().out
+    assert main(["check", path, "--state", state, "--last", "1"]) == 0
+    assert "1 share a guid" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("time", ["-20", "NaN", "Infinity", "1e9"])

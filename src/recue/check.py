@@ -228,21 +228,22 @@ def load_state(path: Path) -> dict[str, dict]:
     return episodes
 
 
-def _same_times(old: dict, episode: Episode) -> bool:
-    times = [t for t, _ in old["chapters"]]
-    return bool(times) and times == [t for t, _ in episode.chapters]
+def _unmoved(old: dict, episode: Episode) -> bool:
+    """True if every chapter time was there before. Dropping one fixes nothing."""
+    times = {t for t, _ in episode.chapters}
+    return bool(times) and times <= {t for t, _ in old["chapters"]}
 
 
 def _forgetful(old: dict, episode: Episode) -> bool:
     """True if the feed now says less than before, which must not wipe the record."""
     if old["chapters"] and not episode.chapters:
         return True
-    return _same_times(old, episode) and bool(old["duration"]) and not episode.duration
+    return _unmoved(old, episode) and bool(old["duration"]) and not episode.duration
 
 
 def since_last(old: dict, episode: Episode) -> Finding:
     """Compare an episode with what it was when its times were last believed."""
-    if not _same_times(old, episode):
+    if not _unmoved(old, episode):
         return Finding(FINE, "", [])
     if old["duration"] and episode.duration:
         change = episode.duration - old["duration"]
@@ -272,7 +273,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--listen", action="store_true",
-        help="download the audio of doubtful episodes and compare it (needs --youtube)",
+        help="download the audio of episodes that differ and compare it (needs --youtube)",
     )  # fmt: skip
     parser.add_argument(
         "--maps", type=Path, metavar="DIR", help="with --listen, save maps for recue apply here"
@@ -308,7 +309,9 @@ def _check_video(args: argparse.Namespace, episode: Episode, video: Video) -> Fi
     known = episode.duration and video.duration
     gap = video.duration - episode.duration if known else None
     finding = compare(pairs, gap, args.tolerance, ("podcast", "YouTube"))
-    if finding.level == FINE or not args.listen:
+    # Lengths that add up make a list plausible, not right, so --listen checks those too.
+    same = gap is not None and abs(gap) <= args.tolerance and finding.level == FINE
+    if same or not args.listen:
         return finding
     _progress(f"listening to {episode.title}")
     try:
@@ -345,7 +348,9 @@ def run(argv: list[str]) -> int:
 def _run(args: argparse.Namespace) -> int:
     # Read the state first: a wrong file name should fail before the slow part.
     state = load_state(args.state) if args.state else {}
-    episodes = read_feed(args.feed)[: args.last]
+    episodes = read_feed(args.feed)
+    guids = Counter(e.guid for e in episodes)
+    episodes = episodes[: args.last]
     unread = {id(e): reason for e, reason in read_chapter_files(episodes)}
     with_chapters = [e for e in episodes if e.chapters]
     videos: list[Video] = []
@@ -355,7 +360,6 @@ def _run(args: argparse.Namespace) -> int:
         limit = 3 * args.last + 10 if args.last else None
         videos, failed = read_videos(args.youtube, shortest, limit, _progress)
 
-    guids = Counter(e.guid for e in episodes)
     levels: Counter[str] = Counter()
     matched = replaced = 0
     for episode in episodes:
@@ -400,7 +404,7 @@ def _run(args: argparse.Namespace) -> int:
     if replaced:
         print(f"{replaced} had their audio replaced by a file of the same length")
     print(f"{levels[PROBLEM]} with problems, {levels[NOTE]} worth a look")
-    shared = sum(n for n in guids.values() if n > 1)
+    shared = sum(guids[e.guid] > 1 for e in episodes)
     if args.state and shared:
         print(f"{shared} share a guid with another episode, so they are not remembered")
     if args.state:
