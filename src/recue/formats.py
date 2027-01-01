@@ -309,7 +309,8 @@ _ANY = re.compile(_TIME, re.I)
 # and brackets before it. "START - END" ranges count as one marker.
 _MARKER = re.compile(
     r"((?:^|<br\s*/?>|<(?:p|div|li|td|h[1-6])\b[^>]*>)"
-    r"(?:[ \t>#|*_\-\ufeff\u2013\u2014\u2022(\[]|\d+[.)][ \t]|<(?:a|b|strong|em|span)\b[^>]*>)*)"
+    r"(?:[ \t\xa0>#|*_\-\ufeff\u2013\u2014\u2022(\[]|&nbsp;|\d+[.)][ \t]"
+    r"|<(?:a|b|strong|em|span)\b[^>]*>)*)"
     rf"({_TIME})(?:([ \t]*(?:-|\u2013|\u2014|to)[ \t]*)({_TIME}))?",
     re.I | re.M,
 )
@@ -329,6 +330,17 @@ def _write_clock(seconds: float, like: str) -> str:
     width = len(like.split(":")[0])
     first, rest = text.split(":", 1)
     return f"{first.zfill(width) if like[0] == '0' and width > 1 else first}:{rest}"
+
+
+def _title_at(text: str, position: int) -> str:
+    """The rest of the line or list item after a timestamp."""
+    line = re.split(r"\n|<br|</(?:p|div|li|td|h\d)>", text[position:], maxsplit=1)[0]
+    return _label(line).lstrip(")]*_-\u2013\u2014 ")
+
+
+def chapter_list(text: str) -> list[tuple[float, str]]:
+    """The times that open a line in show notes, with the text beside them."""
+    return [(_read_clock(m[2]), _title_at(text, m.end())) for m in _MARKER.finditer(text)]
 
 
 def notes(text: str, tm: TimeMap, every: bool = False) -> Result:
@@ -373,8 +385,7 @@ def notes(text: str, tm: TimeMap, every: bool = False) -> Result:
             pieces += [m[3], _write_clock(max(end.time, new), m[4])]
             note = note or _end_note(end)
         position = m.end()
-        line = re.split(r"\n|<br|</(?:p|div|li|td|h\d)>", text[position:], maxsplit=1)[0]
-        result.changes.append(Change(m[2], shown, _label(line).lstrip(")]*_-\u2013\u2014 "), note))
+        result.changes.append(Change(m[2], shown, _title_at(text, position), note))
     pieces.append(loose(text[position:]))
     if not result.changes and not skipped:
         raise FormatError("no timestamps found")

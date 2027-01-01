@@ -360,3 +360,13 @@ def test_what_gets_flagged(kind, edit, where, expected):
     """A chapter may span an edit; a spoken line may not without a look."""
     note = _entry(kind, *SPANS[where], EDITS[edit]).changes[0].note
     assert note.startswith(expected[kind]) if kind in expected else note == ""
+
+
+@pytest.mark.parametrize("space", ["\xa0", "&nbsp;"])
+def test_notes_lines_after_a_hard_space(space):
+    """Some podcast hosts put a non-breaking space after every line break."""
+    tm = TimeMap(400, 430, [Span(0, 60, 0, 60), Span(60, 400, 90, 430)])
+    text = f"<p>(0:00) One<br>{space}(1:10) Two<br>{space}1:20 Three</p>"
+    result = retime("n.html", text, tm)
+    assert result.text == f"<p>(0:00) One<br>{space}(1:40) Two<br>{space}1:50 Three</p>"
+    assert not result.notices
