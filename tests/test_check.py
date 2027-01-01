@@ -276,6 +276,7 @@ def test_replaced_audio_is_flagged_until_the_times_change(feed, tmp_path, capsys
         LIST[:-1],
         sorted([*LIST[:2], *LIST[3:], (400, "Sponsor")]),  # one dropped, one added
         [(t, f"New name {t}") for t, _ in LIST],
+        sorted([(t, f"New name {t}") for t, _ in LIST] + [(120, "Sponsor")]),
     ],
 )
 def test_other_chapter_changes_do_not_clear_the_warning(feed, tmp_path, chapters):

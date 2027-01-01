@@ -236,7 +236,8 @@ def _unmoved(old: dict, episode: Episode) -> bool:
     pairs = pair_up(before, episode.chapters)
     if pairs:
         return all(a == b for a, b, _ in pairs)
-    return {t for t, _ in episode.chapters} <= {t for t, _ in before}
+    was, now = {t for t, _ in before}, {t for t, _ in episode.chapters}
+    return now <= was or was <= now
 
 
 def _forgetful(old: dict, episode: Episode) -> bool:
