@@ -19,6 +19,7 @@ from .formats import chapter_list
 Chapter = tuple[float, str]
 
 FEED_LIMIT = 100_000_000  # bytes
+LONGEST = 1e6  # seconds; anything past this is a mistake in the feed
 MIN_CHAPTERS = 3  # fewer timestamps than this are not a chapter list
 _ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 _CONTENT = "{http://purl.org/rss/1.0/modules/content/}"
@@ -89,7 +90,7 @@ def _seconds(text: str | None) -> float:
             total = total * 60 + float(piece)
     except ValueError:
         return 0
-    return total if 0 <= total < 1e6 else 0
+    return total if 0 <= total < LONGEST else 0
 
 
 def _chapters(text: str | None) -> list[Chapter]:
@@ -100,12 +101,15 @@ def _chapters(text: str | None) -> list[Chapter]:
 def _chapters_file(url: str) -> list[Chapter]:
     """A Podcasting 2.0 chapters file."""
     try:
-        rows = json.loads(_download(url))["chapters"]
-        return [
+        rows = [
             (float(row["startTime"]), plain(str(row.get("title") or "")))
-            for row in rows
+            for row in json.loads(_download(url))["chapters"]
             if row.get("toc") is not False
         ]
+        # Written so that NaN fails too.
+        if not all(0 <= time < LONGEST for time, _ in rows):
+            raise ValueError("a start time is not possible")
+        return rows
     except (KeyError, TypeError, AttributeError, ValueError) as error:
         raise PublishedError(f"not a chapters file ({error})") from None
 

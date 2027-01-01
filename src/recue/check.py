@@ -129,13 +129,21 @@ def compare(pairs: list[Pair], gap: float | None, slack: float, names: tuple[str
         text = f"{len(blips)} of {len(pairs)} chapter times are out of step with the rest"
         return Finding(PROBLEM, text, _rows([pairs[i] for i in sorted(blips)], names))
     if gap is None:
-        return Finding(FINE, "", [])
+        if not moved:
+            return Finding(FINE, "", [])
+        text = f"{len(moved)} of {len(pairs)} chapter times differ, and the lengths are not known"
+        return Finding(NOTE, text, _rows(moved, names))
     longer = f"the {names[1]} version is {abs(gap):.0f}s {'longer' if gap > 0 else 'shorter'}"
     if not moved:
         text = f"{longer}, but the chapter times are the same; fine if only the ending differs"
         return Finding(NOTE, text, [])
     if abs(offsets[-1] - gap) <= slack:
-        return Finding(FINE, "", [])
+        # Steps in one direction that add up to the difference look like edits.
+        steps = [b - a for a, b in itertools.pairwise([0, *offsets])]
+        if all(step * (1 if gap > 0 else -1) >= -slack for step in steps):
+            return Finding(FINE, "", [])
+        text = f"{longer}, but the chapter times move both ways; fine if it was cut and added to"
+        return Finding(NOTE, text, _rows(moved, names))
     text = f"{longer}, but its last chapter is {offsets[-1]:+.0f}s; fine if the ending differs too"
     return Finding(NOTE, text, [])
 
@@ -148,14 +156,16 @@ def judge(pairs: list[Pair], tm: TimeMap, slack: float) -> Finding:
             continue
         place = tm.start(a, CHAPTER_SNAP)
         row = f"podcast {clock(a)} is at {clock(place.time)} on YouTube, which lists {clock(b)}"
-        if abs(place.time - b) > slack:
-            (unsure if place.note else wrong).append(f"{row}  {title}")
+        if place.note:
+            unsure.append(f"podcast {clock(a)}, YouTube {clock(b)}  {title}  [! {UNSURE}]")
+        elif abs(place.time - b) > slack:
+            wrong.append(f"{row}  {title}")
     if wrong:
         text = f"listened: {len(wrong)} of {len(pairs)} chapters point at different audio"
-        return Finding(PROBLEM, text, wrong + [f"{row}  [! {UNSURE}]" for row in unsure])
+        return Finding(PROBLEM, text, wrong + unsure)
     if unsure:
         text = f"listened: {len(unsure)} of {len(pairs)} chapters could not be placed"
-        return Finding(NOTE, text, [f"{row}  [! {UNSURE}]" for row in unsure])
+        return Finding(NOTE, text, unsure)
     return Finding(FINE, "listened: every shared chapter points at the same audio", [])
 
 
@@ -211,17 +221,28 @@ def load_state(path: Path) -> dict[str, dict]:
         if data["recue_check"] != STATE:
             raise ValueError("unknown version")
         for old in episodes.values():
-            float(old["size"]), float(old["duration"]), [float(t) for t, _ in old["chapters"]]
+            old["size"], old["duration"] = int(old["size"]), float(old["duration"])
+            old["chapters"] = [[float(t), str(title)] for t, title in old["chapters"]]
     except (KeyError, TypeError, AttributeError, ValueError) as error:
         raise PublishedError(f"{path} is not a file written by recue check ({error})") from None
     return episodes
 
 
+def _same_times(old: dict, episode: Episode) -> bool:
+    times = [t for t, _ in old["chapters"]]
+    return bool(times) and times == [t for t, _ in episode.chapters]
+
+
+def _forgetful(old: dict, episode: Episode) -> bool:
+    """True if the feed now says less than before, which must not wipe the record."""
+    if old["chapters"] and not episode.chapters:
+        return True
+    return _same_times(old, episode) and bool(old["duration"]) and not episode.duration
+
+
 def since_last(old: dict, episode: Episode) -> Finding:
     """Compare an episode with what it was when its times were last believed."""
-    chapters = [(float(t), str(title)) for t, title in old["chapters"]]
-    same_times = [t for t, _ in chapters] == [t for t, _ in episode.chapters]
-    if not (chapters and same_times):
+    if not _same_times(old, episode):
         return Finding(FINE, "", [])
     if old["duration"] and episode.duration:
         change = episode.duration - old["duration"]
@@ -334,6 +355,7 @@ def _run(args: argparse.Namespace) -> int:
         limit = 3 * args.last + 10 if args.last else None
         videos, failed = read_videos(args.youtube, shortest, limit, _progress)
 
+    guids = Counter(e.guid for e in episodes)
     levels: Counter[str] = Counter()
     matched = replaced = 0
     for episode in episodes:
@@ -348,7 +370,8 @@ def _run(args: argparse.Namespace) -> int:
                 findings.append(Finding(PROBLEM, f"impossible times in the {name}", rows))
         pairs = pair_up(episode.file, episode.notes)
         findings.append(compare(pairs, 0, args.tolerance, ("chapters file", "show notes")))
-        old = state.get(episode.guid)
+        unique = guids[episode.guid] == 1
+        old = state.get(episode.guid) if unique else None
         since = since_last(old, episode) if old and not args.accept else Finding(FINE, "", [])
         if since.level == NOTE:
             replaced += 1  # one line for all: a host that re-encodes touches every episode
@@ -358,8 +381,9 @@ def _run(args: argparse.Namespace) -> int:
         if video:
             matched += 1
             findings.append(_check_video(args, episode, video))
-        if since.level != PROBLEM:
-            # A stale episode keeps its old record, so the warning stays until it is fixed.
+        # A stale episode keeps its old record, so the warning stays until it is fixed.
+        keep = since.level == PROBLEM or id(episode) in unread or (old and _forgetful(old, episode))
+        if unique and (args.accept or not keep):
             state[episode.guid] = _record(episode)
         worth = [f for f in findings if f.text]
         if worth:
@@ -376,6 +400,9 @@ def _run(args: argparse.Namespace) -> int:
     if replaced:
         print(f"{replaced} had their audio replaced by a file of the same length")
     print(f"{levels[PROBLEM]} with problems, {levels[NOTE]} worth a look")
+    shared = sum(n for n in guids.values() if n > 1)
+    if args.state and shared:
+        print(f"{shared} share a guid with another episode, so they are not remembered")
     if args.state:
         text = json.dumps({"recue_check": STATE, "episodes": state}, ensure_ascii=False, indent=1)
         _write(args.state, text + "\n")

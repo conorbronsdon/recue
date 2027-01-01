@@ -80,7 +80,10 @@ def youtube(monkeypatch):
         ([0, 30, 30, 90, 30], 30, ("problem", 1)),  # a shift that undoes itself
         ([0, 0, 0, 0, 0], 20, ("note", 0)),  # an end screen, or a stale list
         ([0, 20, 20, 20, 20], 45, ("note", 0)),
-        ([0, 20, 20, 20, 20], None, ("fine", 0)),
+        ([0, 20, 20, 30, 10], 10, ("note", 4)),  # cut and added to, or wrong
+        ([0, 0, -10, -10, -30], -30, ("fine", 0)),
+        ([0, 20, 20, 20, 20], None, ("note", 4)),
+        ([0, 0, 0, 0, 0], None, ("fine", 0)),
         ([0, 0, 40, 0, 0], None, ("problem", 1)),
     ],
 )
@@ -127,6 +130,9 @@ def test_listening_names_the_chapters_that_disagree():
 def test_listening_does_not_blame_a_chapter_it_cannot_place():
     tm = TimeMap(1000, 900, [Span(0, 250, 0, 250), Span(350, 1000, 250, 900)])
     finding = check.judge([(300, 290, "Second"), (600, 500, "Third")], tm, 2)
+    assert (finding.level, len(finding.rows)) == ("note", 1)
+    # Even when the list happens to agree with the best guess.
+    finding = check.judge([(300, 250, "Second"), (600, 500, "Third")], tm, 2)
     assert (finding.level, len(finding.rows)) == ("note", 1)
 
 
@@ -373,3 +379,29 @@ def test_listen_failure_keeps_the_doubt(feed, youtube, monkeypatch, capsys):
     youtube(Video("v", "", 1000, shifted([0, 0, 19, 19, 19])))
     assert main(["check", feed(item()), "--youtube", "x", "--listen"]) == 4
     assert "could not compare the audio: video unavailable" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("gap", [{"duration": ""}, {"chapters": []}])
+def test_a_gap_in_the_feed_does_not_lose_the_warning(feed, tmp_path, gap):
+    state = str(tmp_path / "state.json")
+    longer = {"duration": "1045"}
+    main(["check", feed(item()), "--state", state])
+    assert main(["check", feed(item(**longer)), "--state", state]) == 4
+    main(["check", feed(item(**{**longer, **gap})), "--state", state])
+    assert main(["check", feed(item(**longer)), "--state", state]) == 4
+
+
+def test_shared_guids_are_not_mixed_up(feed, tmp_path, capsys):
+    state = str(tmp_path / "state.json")
+    path = feed(item(), item(duration="1200"))
+    assert main(["check", path, "--state", state]) == 0
+    assert main(["check", path, "--state", state]) == 0
+    assert "2 share a guid" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("time", ["-20", "NaN", "Infinity", "1e9"])
+def test_impossible_start_times_are_refused(monkeypatch, time):
+    text = f'{{"chapters": [{{"startTime": {time}, "title": "A"}}]}}'
+    monkeypatch.setattr(published, "_download", lambda url: text)
+    with pytest.raises(PublishedError, match="not possible"):
+        published._chapters_file("x")
