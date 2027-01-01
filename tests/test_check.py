@@ -10,7 +10,7 @@ from conftest import edit, speechlike
 from recue import check, published
 from recue.audio import RATE
 from recue.cli import main
-from recue.published import PublishedError, Video, read_feed
+from recue.published import Episode, PublishedError, Video, read_feed
 from recue.timemap import Span, TimeMap
 
 NAMES = ("podcast", "YouTube")
@@ -105,17 +105,38 @@ def test_repeated_titles_pair_in_order():
     ]  # fmt: skip
 
 
+ONE = Episode("a", "One", duration=1000, notes=LIST)
+
+
 def test_video_needs_enough_shared_titles():
     near = Video("near", "", 1000, LIST)
     generic = Video("generic", "", 1000, [(0, "Intro"), (5, "x"), (6, "y"), (7, "z"), (9, "Last")])
-    assert check.find_video(LIST, 1000, [generic, near]) is near
-    assert check.find_video(LIST, 1000, [generic]) is None
-    assert check.find_video(LIST, 1000, []) is None
+    assert check.find_video(ONE, [generic, near], set()) is near
+    assert check.find_video(ONE, [generic], set()) is None
+    assert check.find_video(ONE, [], set()) is None
 
 
 def test_equal_matches_go_to_the_closest_length():
     videos = [Video("long", "", 5000, LIST), Video("right", "", 1010, LIST)]
-    assert check.find_video(LIST, 1000, videos).id == "right"
+    assert check.find_video(ONE, videos, set()).id == "right"
+
+
+def test_recurring_segment_names_do_not_identify_an_episode(feed, youtube, capsys):
+    segments = [(0, "Intro"), (100, "Sponsor"), (900, "Outro")]
+    other = Video("v", "Some other episode", 1000, shifted([0, 50, 20], segments))
+    path = feed(item(chapters=segments), item("b", "Two", segments))
+    youtube(other)
+    assert main(["check", path, "--youtube", "x"]) == 0
+    assert "2 had no matching video" in capsys.readouterr().out
+    # The same title, or one chapter of its own, is enough.
+    youtube(Video("v", "ONE!", 1000, other.chapters))
+    assert main(["check", path, "--youtube", "x"]) == 4
+    assert "1 compared with YouTube" in capsys.readouterr().out
+    topic = [*segments[:2], (500, "Whales"), segments[2]]
+    youtube(Video("v", "Else", 1000, shifted([0, 0, 0, 30], topic)))
+    path = feed(item(chapters=topic), item("b", "Two", segments))
+    assert main(["check", path, "--youtube", "x"]) == 4
+    assert "1 compared with YouTube" in capsys.readouterr().out
 
 
 def test_listening_names_the_chapters_that_disagree():

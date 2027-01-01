@@ -65,18 +65,29 @@ def pair_up(a: list[Chapter], b: list[Chapter]) -> list[Pair]:
     ]
 
 
-def find_video(chapters: list[Chapter], duration: float, videos: list[Video]) -> Video | None:
-    """The video that shares the most chapter titles, if it shares enough."""
+def common_titles(episodes: list[Episode]) -> set[str]:
+    """Chapter titles that more than one episode uses, such as "Intro"."""
+    counts = Counter(key for e in episodes for key in {_key(title) for _, title in e.chapters})
+    return {key for key, count in counts.items() if count > 1}
+
+
+def find_video(episode: Episode, videos: list[Video], common: set[str]) -> Video | None:
+    """The video that shares the most chapter titles, if it is clearly this episode."""
+    chapters = episode.chapters
+
+    def fits(video: Video) -> bool:
+        pairs = pair_up(chapters, video.chapters)
+        if len(pairs) < max(MIN_CHAPTERS, min(len(chapters), len(video.chapters)) / 2):
+            return False
+        # Recurring segment names fit every episode, so something has to be its own.
+        own = any(_key(title) not in common for _, _, title in pairs)
+        return own or _key(video.title) == _key(episode.title)
 
     def score(video: Video) -> tuple[int, float]:
-        return len(pair_up(chapters, video.chapters)), -abs(video.duration - duration)
+        shared = len(pair_up(chapters, video.chapters))
+        return shared, -abs(video.duration - episode.duration)
 
-    best = max(videos, key=score, default=None)
-    if best is None:
-        return None
-    shared = score(best)[0]
-    enough = max(MIN_CHAPTERS, min(len(chapters), len(best.chapters)) / 2)
-    return best if shared >= enough else None
+    return max(filter(fits, videos), key=score, default=None)
 
 
 def order_problems(chapters: list[Chapter], duration: float, slack: float) -> list[str]:
@@ -359,8 +370,9 @@ def _run(args: argparse.Namespace) -> int:
     state = load_state(args.state) if args.state else {}
     episodes = read_feed(args.feed)
     guids = Counter(e.guid for e in episodes)
-    episodes = episodes[: args.last]
+    feed, episodes = episodes, episodes[: args.last]
     unread = {id(e): reason for e, reason in read_chapter_files(episodes)}
+    common = common_titles(feed)
     with_chapters = [e for e in episodes if e.chapters]
     videos: list[Video] = []
     failed = 0
@@ -390,7 +402,7 @@ def _run(args: argparse.Namespace) -> int:
             replaced += 1  # one line for all: a host that re-encodes touches every episode
         else:
             findings.append(since)
-        video = find_video(episode.chapters, episode.duration, videos)
+        video = find_video(episode, videos, common)
         if video:
             matched += 1
             findings.append(_check_video(args, episode, video))
