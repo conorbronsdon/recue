@@ -229,9 +229,14 @@ def load_state(path: Path) -> dict[str, dict]:
 
 
 def _unmoved(old: dict, episode: Episode) -> bool:
-    """True if no chapter time moved. Adding or dropping chapters fixes nothing."""
-    before, now = {t for t, _ in old["chapters"]}, {t for t, _ in episode.chapters}
-    return bool(before and now) and (now <= before or before <= now)
+    """True if no chapter moved. Adding, dropping or swapping chapters fixes nothing."""
+    before = [(t, title) for t, title in old["chapters"]]
+    if not (before and episode.chapters):
+        return False
+    pairs = pair_up(before, episode.chapters)
+    if pairs:
+        return all(a == b for a, b, _ in pairs)
+    return {t for t, _ in episode.chapters} <= {t for t, _ in before}
 
 
 def _forgetful(old: dict, episode: Episode) -> bool:

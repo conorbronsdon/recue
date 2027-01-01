@@ -269,12 +269,28 @@ def test_replaced_audio_is_flagged_until_the_times_change(feed, tmp_path, capsys
     assert main(["check", feed(item(chapters=fixed, **new)), "--state", state]) == 0
 
 
-def test_an_added_chapter_does_not_clear_the_warning(feed, tmp_path):
+@pytest.mark.parametrize(
+    "chapters",
+    [
+        sorted([*LIST, (120, "Sponsor")]),
+        LIST[:-1],
+        sorted([*LIST[:2], *LIST[3:], (400, "Sponsor")]),  # one dropped, one added
+        [(t, f"New name {t}") for t, _ in LIST],
+    ],
+)
+def test_other_chapter_changes_do_not_clear_the_warning(feed, tmp_path, chapters):
     state = str(tmp_path / "state.json")
     main(["check", feed(item()), "--state", state])
-    more = sorted([*LIST, (120, "Sponsor")])
     for _ in range(2):
-        assert main(["check", feed(item(chapters=more, duration="1045")), "--state", state]) == 4
+        new = feed(item(chapters=chapters, duration="1045"))
+        assert main(["check", new, "--state", state]) == 4
+
+
+def test_moving_only_the_later_chapters_clears_the_warning(feed, tmp_path):
+    state = str(tmp_path / "state.json")
+    main(["check", feed(item()), "--state", state])
+    new = feed(item(chapters=shifted([0, 0, 0, 0, 45]), duration="1045"))
+    assert main(["check", new, "--state", state]) == 0
 
 
 def test_accept_clears_the_warning(feed, tmp_path):
