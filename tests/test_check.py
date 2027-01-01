@@ -1,5 +1,6 @@
 """recue check. The feeds and videos here are made up."""
 
+import io
 import json
 import shutil
 import wave
@@ -387,6 +388,21 @@ def test_reading_videos(monkeypatch):
         ("aaaaaaaaaaa", 900, 3), ("ccccccccccc", 0, 0),
     ]  # fmt: skip
     assert failed == 1
+
+
+def test_video_audio_is_the_original_language(tmp_path, monkeypatch):
+    calls = []
+
+    def fake(*args):
+        calls.append(args)
+        (tmp_path / "video.m4a").write_bytes(b"new")
+
+    monkeypatch.setattr(published, "open_url", lambda url: io.BytesIO(b"old"))
+    monkeypatch.setattr(published, "_yt_dlp", fake)
+    podcast, video = published.save_audio(ONE, Video("v", "", 1, []), tmp_path)
+    assert (podcast.read_bytes(), video.read_bytes()) == (b"old", b"new")
+    # Asking for the smallest audio outright can return an automatic dub.
+    assert calls[0][:4] == ("-f", "bestaudio/best", "-S", "lang,+size,+br")
 
 
 def test_missing_yt_dlp(feed, monkeypatch, capsys):

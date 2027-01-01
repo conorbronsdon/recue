@@ -222,11 +222,13 @@ def read_videos(
 
 
 def save_audio(episode: Episode, video: Video, folder: Path) -> tuple[Path, Path]:
-    """Download both versions of an episode, smallest video audio available."""
+    """Download both versions of an episode, using the video's smallest original audio."""
     podcast = folder / "podcast"
     with open_url(episode.audio) as response, podcast.open("wb") as file:
         shutil.copyfileobj(response, file)
-    _yt_dlp("-f", "worstaudio/worst", "-o", str(folder / "video.%(ext)s"), "--", video.url)
+    # The original language first: "worstaudio" can be an automatic dub.
+    order = ("-f", "bestaudio/best", "-S", "lang,+size,+br")
+    _yt_dlp(*order, "-o", str(folder / "video.%(ext)s"), "--", video.url)
     saved = list(folder.glob("video.*"))
     if len(saved) != 1:
         raise PublishedError("yt-dlp did not save the audio")
