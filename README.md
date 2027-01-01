@@ -90,7 +90,7 @@ recue check https://example.com/feed.xml --state episodes.json
 
 ```console
 An episode with a late sponsor read
-  ! same length on both, but 2 of 3 chapter times differ
+  ! same length on both, but 2 of 2 chapter times differ
       podcast 1:30, YouTube 1:50  How it started
       podcast 15:00, YouTube 16:05  The rebuild
 
