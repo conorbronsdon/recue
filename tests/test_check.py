@@ -3,7 +3,13 @@
 import io
 import json
 import shutil
+import subprocess
+import threading
 import wave
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 from conftest import edit, speechlike
@@ -63,6 +69,14 @@ def youtube(monkeypatch):
         monkeypatch.setattr(check, "read_videos", lambda *a: (list(videos), failed))
 
     return use
+
+
+@pytest.fixture(autouse=True)
+def served(monkeypatch):
+    """Lengths by episode address, so no test asks a real host. Unknown ones are 0."""
+    lengths, real = {}, published._served_length
+    monkeypatch.setattr(published, "_served_length", lambda url: lengths.get(url, 0))
+    return SimpleNamespace(lengths=lengths, real=real)
 
 
 # --- judging two lists ---
@@ -243,9 +257,87 @@ def test_impossible_times(feed, capsys):
     swapped = [(0, "a"), (500, "b"), (400, "c")]
     assert main(["check", feed(item(chapters=late), item("b", "Two", swapped))]) == 4
     out = capsys.readouterr().out
-    assert "18:20 Too late: the episode ends at 16:40" in out
+    assert "18:20 Too late: the feed says the episode ends at 16:40" in out
     assert "6:40 c: comes after 8:20" in out
     assert "2 with problems" in out
+
+
+LATE = [*LIST, (1100, "Too late")]
+
+
+@pytest.mark.parametrize(
+    ("length", "code", "expected"),
+    [
+        (1200, 0, "1 have times past the length in the feed, but the audio is long enough"),
+        (1050, 4, "18:20 Too late: the episode ends at 17:30"),
+        (890, 4, "15:00 Last: the episode ends at 14:50"),
+        (0, 4, "18:20 Too late: the feed says the episode ends at 16:40"),
+    ],
+)
+def test_late_times_are_checked_against_the_real_audio(
+    feed, served, capsys, length, code, expected
+):
+    served.lengths["https://example.com/a.mp3"] = length
+    assert main(["check", feed(item(chapters=LATE))]) == code
+    assert expected in capsys.readouterr().out
+
+
+def test_longer_audio_does_not_excuse_other_mistakes(feed, served, capsys):
+    served.lengths["https://example.com/a.mp3"] = 1200
+    assert main(["check", feed(item(chapters=[*LATE, (1000, "Back")]))]) == 4
+    assert "16:40 Back: comes after 18:20" in capsys.readouterr().out
+
+
+def test_youtube_is_compared_with_the_real_length(feed, served, youtube, capsys):
+    # The host adds 200 s after the first chapter, and the chapter times already allow for it.
+    served.lengths["https://example.com/a.mp3"] = 1200
+    youtube(Video("v" * 11, "One", 1000, LIST))
+    moved = shifted([0, 0, 200, 200, 200])
+    assert main(["check", feed(item(chapters=moved)), "--youtube", "x"]) == 0
+    assert "differ" not in capsys.readouterr().out
+
+
+def test_only_late_episodes_are_looked_up(feed, monkeypatch):
+    asked = []
+    monkeypatch.setattr(published, "_served_length", lambda url: asked.append(url) or 0)
+    main(["check", feed(item(), item("b", "Two", LATE))])
+    assert asked == ["https://example.com/b.mp3"]
+
+
+def test_served_length(tmp_path, served):
+    with wave.open(str(tmp_path / "a.wav"), "wb") as file:
+        file.setparams((1, 2, RATE, 0, "NONE", ""))
+        file.writeframes(bytes(2 * RATE * 7))
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(tmp_path / "a.wav"), str(tmp_path / "a.mp3")],
+        check=True,
+    )
+    (tmp_path / "list.m3u8").write_text(
+        "#EXTM3U\n#EXT-X-TARGETDURATION:7\n#EXTINF:7,\nhidden.mp3\n#EXT-X-ENDLIST\n"
+    )
+    handler = partial(QuietHandler, directory=str(tmp_path))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        address = f"http://127.0.0.1:{server.server_port}"
+        assert served.real(f"{address}/a.wav") == 7
+        assert served.real(f"{address}/a.mp3") == pytest.approx(7, abs=0.2)
+        assert served.real(f"{address}/missing.wav") == 0
+        assert served.real(f"{address}/list.m3u8") == 0
+        assert not any("hidden" in path for path in QuietHandler.asked)
+        server.shutdown()
+    assert served.real(str(tmp_path / "a.wav")) == 0
+    assert served.real((tmp_path / "a.wav").as_uri()) == 0
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    asked: ClassVar[list[str]] = []
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.asked.append(self.path)
+        super().do_GET()
 
 
 def test_youtube_disagreement(feed, youtube, capsys):

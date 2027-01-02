@@ -39,6 +39,7 @@ class Episode:
     audio: str = ""
     size: int = 0  # bytes, as the feed states it; 0 when unknown
     duration: float = 0  # seconds, as the feed states it; 0 when unknown
+    served: float = 0  # seconds the host's own file runs for; 0 when not looked up
     notes: list[Chapter] = field(default_factory=list)  # from the show notes
     file: list[Chapter] = field(default_factory=list)  # from the chapters file
     file_url: str = ""
@@ -161,6 +162,39 @@ def read_chapter_files(episodes: list[Episode]) -> list[tuple[Episode, str]]:
 
     with ThreadPoolExecutor(4) as pool:
         return [bad for bad in pool.map(one, [e for e in episodes if e.file_url]) if bad]
+
+
+# Plain audio only: a playlist could send ffprobe on to other addresses.
+_PLAIN_AUDIO = "mp3,aac,mov,ogg,flac,wav,matroska"
+
+
+def _served_length(url: str) -> float:
+    """How long the audio at an address is, from its first few kilobytes. 0 if unknown."""
+    if not re.match(r"https?://", url, re.I):
+        return 0
+    command = [
+        "ffprobe", "-v", "error", "-protocol_whitelist", "http,https,tcp,tls",
+        "-format_whitelist", _PLAIN_AUDIO, "-user_agent", "recue",
+        "-show_entries", "format=duration", "-of", "csv=p=0", "-i", url,
+    ]  # fmt: skip
+    try:
+        done = subprocess.run(
+            command, capture_output=True, check=False, stdin=subprocess.DEVNULL, timeout=60
+        )
+        length = float(done.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return 0
+    return length if 0 < length < LONGEST else 0
+
+
+def read_served_lengths(episodes: list[Episode]) -> None:
+    """Ask the host how long these episodes are. Ads added at download are not in the feed."""
+
+    def one(episode: Episode) -> None:
+        episode.served = _served_length(episode.audio)
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(one, episodes))
 
 
 def _yt_dlp(*args: str) -> str:
