@@ -288,6 +288,15 @@ def test_longer_audio_does_not_excuse_other_mistakes(feed, served, capsys):
     assert "16:40 Back: comes after 18:20" in capsys.readouterr().out
 
 
+def test_youtube_is_compared_with_the_real_length(feed, served, youtube, capsys):
+    # The host adds 200 s after the first chapter, and the chapter times already allow for it.
+    served.lengths["https://example.com/a.mp3"] = 1200
+    youtube(Video("v" * 11, "One", 1000, LIST))
+    moved = shifted([0, 0, 200, 200, 200])
+    assert main(["check", feed(item(chapters=moved)), "--youtube", "x"]) == 0
+    assert "differ" not in capsys.readouterr().out
+
+
 def test_only_late_episodes_are_looked_up(feed, monkeypatch):
     asked = []
     monkeypatch.setattr(published, "_served_length", lambda url: asked.append(url) or 0)

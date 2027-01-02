@@ -329,8 +329,8 @@ def _report(title: str, findings: list[Finding]) -> None:
 
 def _check_video(args: argparse.Namespace, episode: Episode, video: Video) -> Finding:
     pairs = pair_up(episode.chapters, video.chapters)
-    known = episode.duration and video.duration
-    gap = video.duration - episode.duration if known else None
+    length = episode.served or episode.duration
+    gap = video.duration - length if length and video.duration else None
     finding = compare(pairs, gap, args.tolerance, ("podcast", "YouTube"))
     # Lengths that add up make a list plausible, not right, so --listen checks those too.
     same = gap is not None and abs(gap) <= args.tolerance and finding.level == FINE
