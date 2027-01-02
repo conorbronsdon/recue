@@ -164,13 +164,18 @@ def read_chapter_files(episodes: list[Episode]) -> list[tuple[Episode, str]]:
         return [bad for bad in pool.map(one, [e for e in episodes if e.file_url]) if bad]
 
 
+# Plain audio only: a playlist could send ffprobe on to other addresses.
+_PLAIN_AUDIO = "mp3,aac,mov,ogg,flac,wav,matroska"
+
+
 def _served_length(url: str) -> float:
     """How long the audio at an address is, from its first few kilobytes. 0 if unknown."""
     if not re.match(r"https?://", url, re.I):
         return 0
     command = [
-        "ffprobe", "-v", "error", "-protocol_whitelist", "http,https,tcp,tls", "-user_agent",
-        "recue", "-show_entries", "format=duration", "-of", "csv=p=0", "-i", url,
+        "ffprobe", "-v", "error", "-protocol_whitelist", "http,https,tcp,tls",
+        "-format_whitelist", _PLAIN_AUDIO, "-user_agent", "recue",
+        "-show_entries", "format=duration", "-of", "csv=p=0", "-i", url,
     ]  # fmt: skip
     try:
         done = subprocess.run(

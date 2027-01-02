@@ -3,11 +3,13 @@
 import io
 import json
 import shutil
+import subprocess
 import threading
 import wave
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 from conftest import edit, speechlike
@@ -268,7 +270,7 @@ LATE = [*LIST, (1100, "Too late")]
     [
         (1200, 0, "1 have times past the length in the feed, but the audio is long enough"),
         (1050, 4, "18:20 Too late: the episode ends at 17:30"),
-        (900, 4, "18:20 Too late: the episode ends at 16:40"),
+        (890, 4, "15:00 Last: the episode ends at 14:50"),
         (0, 4, "18:20 Too late: the feed says the episode ends at 16:40"),
     ],
 )
@@ -297,20 +299,36 @@ def test_served_length(tmp_path, served):
     with wave.open(str(tmp_path / "a.wav"), "wb") as file:
         file.setparams((1, 2, RATE, 0, "NONE", ""))
         file.writeframes(bytes(2 * RATE * 7))
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(tmp_path / "a.wav"), str(tmp_path / "a.mp3")],
+        check=True,
+    )
+    (tmp_path / "list.m3u8").write_text(
+        "#EXTM3U\n#EXT-X-TARGETDURATION:7\n#EXTINF:7,\nhidden.mp3\n#EXT-X-ENDLIST\n"
+    )
     handler = partial(QuietHandler, directory=str(tmp_path))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         address = f"http://127.0.0.1:{server.server_port}"
         assert served.real(f"{address}/a.wav") == 7
+        assert served.real(f"{address}/a.mp3") == pytest.approx(7, abs=0.2)
         assert served.real(f"{address}/missing.wav") == 0
+        assert served.real(f"{address}/list.m3u8") == 0
+        assert not any("hidden" in path for path in QuietHandler.asked)
         server.shutdown()
     assert served.real(str(tmp_path / "a.wav")) == 0
     assert served.real((tmp_path / "a.wav").as_uri()) == 0
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
+    asked: ClassVar[list[str]] = []
+
     def log_message(self, *args):
         pass
+
+    def do_GET(self):
+        self.asked.append(self.path)
+        super().do_GET()
 
 
 def test_youtube_disagreement(feed, youtube, capsys):

@@ -98,7 +98,7 @@ def too_late(chapters: list[Chapter], duration: float, slack: float) -> list[Cha
 def order_problems(chapters: list[Chapter], episode: Episode, slack: float) -> list[str]:
     rows = []
     ends = "the episode ends at" if episode.served else "the feed says the episode ends at"
-    duration = max(episode.duration, episode.served)
+    duration = episode.served or episode.duration
     for (before, _), (time, title) in itertools.pairwise(chapters):
         if time < before:
             rows.append(f"{clock(time)} {title}: comes after {clock(before)}")
