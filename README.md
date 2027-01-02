@@ -99,6 +99,7 @@ An episode with a late sponsor read
 1 with problems, 0 worth a look
 ```
 
+- **Times past the end** are checked against the audio your host serves, because ads added at download make an episode longer than its feed says. If the host can't be asked, the line says the length came from the feed.
 - **Without `--listen`** it only compares published text. It can tell you that two lists disagree, but not which one is wrong. Both can be right: an ad that plays at a different point in each version moves the chapters near it. If the differences between them add up to the difference in length, it assumes the video was edited and says nothing. A line marked `-` is a doubt, not a problem: a video with an end screen is longer than the podcast, and its chapters can still be right.
 - **With `--listen`** it says where each podcast chapter is in the video's audio. Every matched episode whose versions differ in length or chapter times is downloaded to a temporary folder and deleted afterwards. If the podcast list is right, run `recue apply` with the `podcast-to-youtube` map on a copy of the podcast's chapters to get the YouTube times. If the YouTube list is right, use `youtube-to-podcast` on that one.
 - **With `--state`** an episode is flagged when its length changes and its chapter times don't. The warning stays until the times change, or until you run it with `--accept`. Nothing is flagged on the first run.

@@ -30,6 +30,7 @@ from .published import (
     Video,
     read_chapter_files,
     read_feed,
+    read_served_lengths,
     read_videos,
     save_audio,
 )
@@ -90,14 +91,19 @@ def find_video(episode: Episode, videos: list[Video], common: set[str]) -> Video
     return max(filter(fits, videos), key=score, default=None)
 
 
-def order_problems(chapters: list[Chapter], duration: float, slack: float) -> list[str]:
+def too_late(chapters: list[Chapter], duration: float, slack: float) -> list[Chapter]:
+    return [c for c in chapters if duration and c[0] > duration + slack]
+
+
+def order_problems(chapters: list[Chapter], episode: Episode, slack: float) -> list[str]:
     rows = []
+    ends = "the episode ends at" if episode.served else "the feed says the episode ends at"
+    duration = max(episode.duration, episode.served)
     for (before, _), (time, title) in itertools.pairwise(chapters):
         if time < before:
             rows.append(f"{clock(time)} {title}: comes after {clock(before)}")
-    for time, title in chapters:
-        if duration and time > duration + slack:
-            rows.append(f"{clock(time)} {title}: the episode ends at {clock(duration)}")
+    for time, title in too_late(chapters, duration, slack):
+        rows.append(f"{clock(time)} {title}: {ends} {clock(duration)}")
     return rows
 
 
@@ -383,6 +389,16 @@ def _run(args: argparse.Namespace) -> int:
         limit = 3 * args.last + 10 if args.last else None
         videos, failed = read_videos(args.youtube, shortest, limit, _progress)
 
+    late = [
+        e for e in episodes if too_late(e.file + e.notes, e.duration, args.tolerance) and e.audio
+    ]
+    if late:
+        _progress(f"looking up the real length of {len(late)} episodes")
+        read_served_lengths(late)
+    longer = sum(
+        not too_late(e.file + e.notes, e.served or e.duration, args.tolerance) for e in late
+    )
+
     levels: Counter[str] = Counter()
     matched = replaced = 0
     for episode in episodes:
@@ -392,7 +408,7 @@ def _run(args: argparse.Namespace) -> int:
             findings.append(Finding(PROBLEM, text, []))
         lists = {"chapters file": episode.file, "show notes": episode.notes}
         for name, chapters in lists.items():
-            rows = order_problems(chapters, episode.duration, args.tolerance)
+            rows = order_problems(chapters, episode, args.tolerance)
             if rows:
                 findings.append(Finding(PROBLEM, f"impossible times in the {name}", rows))
         pairs = pair_up(episode.file, episode.notes)
@@ -424,6 +440,11 @@ def _run(args: argparse.Namespace) -> int:
         )
     if failed:
         print(f"{failed} YouTube videos could not be read")
+    if longer:
+        print(
+            f"{longer} have times past the length in the feed, but the audio is long enough "
+            "(probably ads added at download)"
+        )
     if replaced:
         print(f"{replaced} had their audio replaced by a file of the same length")
     print(f"{levels[PROBLEM]} with problems, {levels[NOTE]} worth a look")
